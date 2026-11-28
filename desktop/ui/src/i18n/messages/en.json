@@ -265,7 +265,8 @@
       "calendar": "Calendar & Schedule",
       "weeklyHours": "Weekly Hours",
       "queue": "Waiting Queue",
-      "pricing": "Service Pricing"
+      "pricing": "Service Pricing",
+      "profile": "Profile & Account"
     },
     "admin": {
       "title": "Dashboard",

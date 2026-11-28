@@ -1,4 +1,4 @@
-import { Visit, Patient, Prescription, Drug } from '../models';
+import { Visit, Patient, Prescription, Drug, Appointment } from '../models';
 import { NotFoundError, ConflictError, BadRequestError } from '../utils/errors';
 import { logAudit } from '../utils/audit';
 import { RealtimeService } from '../realtime/socket.server';
@@ -37,6 +37,18 @@ export class VisitsService {
     if (!visit) {
       visit = await Visit.findOne({ appointmentId: id });
     }
+    if (!visit) {
+      const appt = await Appointment.findById(id);
+      if (appt) {
+        visit = await Visit.create({
+          appointmentId: appt.id,
+          patientId: appt.patientId,
+          doctorId: appt.doctorId || actorId,
+          status: 'OPEN',
+          version: 1,
+        });
+      }
+    }
     if (!visit) throw new NotFoundError('Visit not found');
 
     if (visit.status === 'CLOSED') {
@@ -56,13 +68,79 @@ export class VisitsService {
     if (diagnosis !== undefined) visit.diagnosis = diagnosis;
     if (notes !== undefined) visit.notes = notes;
     if (instructions !== undefined) visit.instructions = instructions;
-    if (entExamination !== undefined) visit.entExamination = entExamination;
+    if (entExamination !== undefined) {
+      visit.entExamination = entExamination;
+      visit.markModified('entExamination');
+    }
     if (followUpDate !== undefined) {
       visit.followUpDate = followUpDate ? new Date(followUpDate) : undefined;
     }
-    visit.version = visit.version + 1;
+    visit.version = (visit.version || 0) + 1;
 
-    await visit.save();
+    // حفظ فوري ومباشر في MongoDB باستخدام $set لضمان حفظ Mixed types
+    await Visit.updateOne(
+      { _id: visit._id },
+      {
+        $set: {
+          complaint: visit.complaint,
+          diagnosis: visit.diagnosis,
+          notes: visit.notes,
+          instructions: visit.instructions,
+          followUpDate: visit.followUpDate,
+          entExamination: visit.entExamination,
+          version: visit.version,
+          status: visit.status,
+          closedAt: visit.closedAt,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    // مزامنة فورية للأدوية في نموذج Prescription لضمان حفظ الروشتة في أي وقت
+    if (entExamination?.prescriptionItems && Array.isArray(entExamination.prescriptionItems)) {
+      const validItems = entExamination.prescriptionItems.filter(
+        (it: any) => it && it.drugName && it.drugName.trim().length > 0
+      );
+      if (validItems.length > 0) {
+        try {
+          const { Prescription } = await import('../models');
+          const existingRx = await Prescription.findOne({
+            $or: [{ visitId: visit._id }, { appointmentId: visit.appointmentId }],
+          });
+          const mappedItems = validItems.map((it: any, sIdx: number) => ({
+            drugName: it.drugName.trim(),
+            form: it.form?.trim() || 'Tablet',
+            concentration: it.concentration?.trim() || null,
+            dose: it.dose?.trim() || 'حسب الإرشاد',
+            frequency: it.frequency?.trim() || 'يومياً',
+            duration: it.duration?.trim() || 'أسبوع',
+            instructions: it.instructions?.trim() || null,
+            sortOrder: sIdx,
+          }));
+
+          if (existingRx) {
+            existingRx.items = mappedItems as any;
+            existingRx.notes = entExamination.treatmentNotes || notes || '';
+            if (visit.appointmentId && !(existingRx as any).appointmentId) {
+              (existingRx as any).appointmentId = visit.appointmentId;
+            }
+            existingRx.markModified('items');
+            await existingRx.save();
+          } else {
+            await Prescription.create({
+              visitId: visit._id,
+              appointmentId: visit.appointmentId,
+              patientId: visit.patientId,
+              doctorId: visit.doctorId || actorId,
+              notes: entExamination.treatmentNotes || notes || '',
+              items: mappedItems,
+            });
+          }
+        } catch (rxErr) {
+          console.error('[VisitsService] Failed to sync prescription in autosave:', rxErr);
+        }
+      }
+    }
 
     // مزامنة استمارة الكشف وكود المريض (fileNumber) مع الملف الدائم وبث التحديث لحظياً عند تغيير الكود
     if (entExamination !== undefined && entExamination !== null) {
@@ -203,6 +281,7 @@ export class VisitsService {
 
     const prescription = await Prescription.create({
       visitId: visit.id,
+      appointmentId: visit.appointmentId,
       patientId: visit.patientId,
       doctorId: visit.doctorId,
       versionNumber,

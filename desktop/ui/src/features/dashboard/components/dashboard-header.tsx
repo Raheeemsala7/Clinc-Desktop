@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
 import { useSession } from 'next-auth/react';
 import { SidebarTrigger } from '@/shared/components/ui/sidebar';
@@ -53,9 +54,16 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <SidebarTrigger className="text-[#0B241D] hover:bg-emerald-50 rounded-xl shrink-0" />
 
-        <h1 className="text-xs sm:text-base font-black text-[#0B241D] tracking-tight truncate">
-          {dynamicGreeting}
-        </h1>
+        <Link
+          href="/dashboard/profile"
+          className="text-xs sm:text-base font-black text-[#0B241D] hover:text-[#0B7B5E] tracking-tight truncate flex items-center gap-1.5 transition-colors group cursor-pointer"
+          title={isAr ? 'تعديل الملف الشخصي وكلمة المرور' : 'Edit profile & password'}
+        >
+          <span>{dynamicGreeting}</span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 group-hover:bg-emerald-100 text-slate-500 group-hover:text-emerald-800 transition-colors hidden sm:inline-block">
+            {isAr ? 'تعديل الحساب' : 'Edit Account'}
+          </span>
+        </Link>
       </div>
 
       {/* الجانب الأيسر (في RTL): زر التحديثات + حالة الطبيب + زر اللغة المتجاوب + زر الإشعارات + زر الخروج */}

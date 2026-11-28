@@ -65,6 +65,8 @@ export async function createUserAction(dto: {
     const data = await res.json();
     if (data.status) {
       revalidatePath('/dashboard/users');
+      revalidatePath('/dashboard/profile');
+      revalidatePath('/dashboard');
     }
     return data;
   } catch (error) {
@@ -101,6 +103,8 @@ export async function updateUserAction(
     const data = await res.json();
     if (data.status) {
       revalidatePath('/dashboard/users');
+      revalidatePath('/dashboard/profile');
+      revalidatePath('/dashboard');
     }
     return data;
   } catch (error) {
@@ -156,6 +160,8 @@ export async function deleteUserAction(id: string): Promise<ApiResponse<any>> {
     const data = await res.json();
     if (data.status) {
       revalidatePath('/dashboard/users');
+      revalidatePath('/dashboard/profile');
+      revalidatePath('/dashboard');
     }
     return data;
   } catch (error) {
@@ -183,6 +189,8 @@ export async function deactivateUserAction(id: string): Promise<ApiResponse<any>
     const data = await res.json();
     if (data.status) {
       revalidatePath('/dashboard/users');
+      revalidatePath('/dashboard/profile');
+      revalidatePath('/dashboard');
     }
     return data;
   } catch (error) {

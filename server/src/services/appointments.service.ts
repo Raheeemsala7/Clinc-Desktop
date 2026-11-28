@@ -936,11 +936,49 @@ export class AppointmentsService {
     const apptJson = appt.toJSON();
     const visitJson = visit ? visit.toJSON() : null;
     const liveFileNo = (patient as any)?.fileNumber;
-    if (visitJson && liveFileNo) {
-      visitJson.entExamination = {
-        ...(visitJson.entExamination || {}),
-        fileNo: liveFileNo,
-      };
+    if (visitJson) {
+      if (liveFileNo) {
+        visitJson.entExamination = {
+          ...(visitJson.entExamination || {}),
+          fileNo: liveFileNo,
+        };
+      }
+      // ضبط تاريخ الكشف ليكون مطابقاً لتاريخ الموعد الفعلي clinicDate
+      if (visitJson.entExamination && appt.clinicDate) {
+        visitJson.entExamination.date = appt.clinicDate;
+      }
+
+      // جلب الروشتة المكتوبة في هذا اليوم تحديداً ودمجها إذا لزم الأمر
+      try {
+        const { Prescription } = await import('../models');
+        const rxDoc = await Prescription.findOne({
+          $or: [{ visitId: visit._id }, { appointmentId: appt.id }],
+        }).sort({ createdAt: -1 });
+
+        if (rxDoc && rxDoc.items && rxDoc.items.length > 0) {
+          if (!visitJson.entExamination) visitJson.entExamination = {};
+          if (
+            !visitJson.entExamination.prescriptionItems ||
+            visitJson.entExamination.prescriptionItems.length === 0
+          ) {
+            visitJson.entExamination.prescriptionItems = rxDoc.items.map((it: any) => ({
+              id: it._id || it.id || String(Math.random()),
+              drugName: it.drugName,
+              form: it.form || 'Tablet',
+              concentration: it.concentration || '',
+              dose: it.dose || '',
+              frequency: it.frequency || '',
+              duration: it.duration || '',
+              instructions: it.instructions || '',
+            }));
+          }
+          if (!visitJson.entExamination.treatmentNotes && rxDoc.notes) {
+            visitJson.entExamination.treatmentNotes = rxDoc.notes;
+          }
+        }
+      } catch (rxLoadErr) {
+        console.error('[getAppointmentById] Error syncing prescription:', rxLoadErr);
+      }
     }
 
     return {

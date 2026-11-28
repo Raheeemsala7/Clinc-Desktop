@@ -53,8 +53,13 @@ export async function saveAppointmentExaminationAction(
   if (!token?.accessToken) return RESPONSES.unauthorized;
 
   try {
+    const targetVisitId = (visitId && visitId !== 'undefined' && visitId.trim() !== '') ? visitId : appointmentId;
+    if (!targetVisitId) {
+      return { status: false, code: 400, message: 'معرف الزيارة أو الموعد غير متوفر' };
+    }
+
     // 1. تحديث الزيارة ببيانات الكشف الكاملة (Auto-save)
-    const patchRes = await fetch(`${process.env.API_URL}/visits/${visitId}`, {
+    const patchRes = await fetch(`${process.env.API_URL}/visits/${targetVisitId}`, {
       method: 'PATCH',
       headers: {
         ...HEADERS.JsonBody,
@@ -76,13 +81,15 @@ export async function saveAppointmentExaminationAction(
       return patchData;
     }
 
+    const resolvedVisitId = patchData.payload?.id || patchData.payload?._id || targetVisitId;
+
     // 2. إذا كانت هناك أصناف روشتة صالحة، نحفظها أيضاً في نموذج Prescriptions
     const validItems = (examData.prescriptionItems || []).filter(
       (item) => item && item.drugName && item.drugName.trim().length > 0
     );
 
-    if (validItems.length > 0) {
-      await fetch(`${process.env.API_URL}/visits/${visitId}/prescriptions`, {
+    if (validItems.length > 0 && resolvedVisitId) {
+      await fetch(`${process.env.API_URL}/visits/${resolvedVisitId}/prescriptions`, {
         method: 'POST',
         headers: {
           ...HEADERS.JsonBody,
@@ -101,7 +108,7 @@ export async function saveAppointmentExaminationAction(
             sortOrder: idx,
           })),
         }),
-      });
+      }).catch((e) => console.error('Prescription sync warning:', e));
     }
 
     await revalidateAppointmentsCache();
@@ -130,22 +137,27 @@ export async function finishAndSubmitExamAction(
   if (!token?.accessToken) return RESPONSES.unauthorized;
 
   try {
-    // 1. حفظ البيانات أولاً إذا وُجد visitId
-    if (visitId) {
-      try {
-        await saveAppointmentExaminationAction(
-          appointmentId,
-          visitId,
-          version,
-          examData
-        );
-      } catch (saveErr) {
-        console.warn('saveAppointmentExaminationAction error:', saveErr);
+    // 1. حفظ البيانات أولاً
+    const targetVisitId = (visitId && visitId !== 'undefined' && visitId.trim() !== '') ? visitId : appointmentId;
+    let effectiveVisitId = targetVisitId;
+    try {
+      const saveRes = await saveAppointmentExaminationAction(
+        appointmentId,
+        targetVisitId,
+        version,
+        examData
+      );
+      if (saveRes.status && (saveRes as any).payload?.id) {
+        effectiveVisitId = (saveRes as any).payload.id;
       }
+    } catch (saveErr) {
+      console.warn('saveAppointmentExaminationAction error:', saveErr);
+    }
 
-      // 2. إغلاق الزيارة
+    // 2. إغلاق الزيارة
+    if (effectiveVisitId) {
       try {
-        await fetch(`${process.env.API_URL}/visits/${visitId}/close`, {
+        await fetch(`${process.env.API_URL}/visits/${effectiveVisitId}/close`, {
           method: 'POST',
           headers: {
             ...HEADERS.JsonBody,

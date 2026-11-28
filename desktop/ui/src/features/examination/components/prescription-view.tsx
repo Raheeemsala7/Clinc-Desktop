@@ -897,48 +897,8 @@ export function PrescriptionView({
             </div>
           </div>
 
-          {/* خيارات الطباعة والإضافة */}
+          {/* خيارات الإضافة والسجل */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* زر طباعة روشتة كاملة */}
-            <button
-              type="button"
-              onClick={() => handleSmartPrintClick('full')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-              title={tr(
-                'طباعة روشتة كاملة مع ترويسة العيادة واسم الطبيب',
-                'Print full prescription with clinic header and doctor signature'
-              )}
-            >
-              <Printer className="w-4 h-4 text-slate-500" />
-              <span>{tr('طباعة كاملة (مع الترويسة)', 'Full Print (With Header)')}</span>
-              {hasBackPage && (
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-black">
-                  {tr('وجه + ظهر', 'Front + Back')}
-                </span>
-              )}
-            </button>
-
-            {/* زر طباعة أدوية فقط للورق الجاهز */}
-            <button
-              type="button"
-              onClick={() => handleSmartPrintClick('plain')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-black transition-all shadow-2xs cursor-pointer"
-              title={tr(
-                'طباعة على ورق عيادة مطبوع مسبقاً (تطبع فقط الأدوية والجرعات والإرشادات بدون ترويسة أو توقيع)',
-                'Print on pre-printed clinic Rx paper (medications, doses, and instructions only)'
-              )}
-            >
-              <FileCheck className="w-4 h-4 text-emerald-600" />
-              <span>
-                {tr('طباعة أدوية فقط (ورق بدون ترويسة) 📄', 'Medications Only (Pre-printed) 📄')}
-              </span>
-              {hasBackPage && (
-                <span className="px-1.5 py-0.5 rounded-md bg-amber-200 text-amber-900 text-[10px] font-black">
-                  {tr('وجه + ظهر', 'Front + Back')}
-                </span>
-              )}
-            </button>
-
             {/* زر سجل الروشتات السابقة للمريض */}
             <button
               type="button"
@@ -1371,9 +1331,9 @@ export function PrescriptionView({
                       <span className="font-bold text-slate-800">
                         {[
                           item.dose,
-                          item.instructions,
                           item.frequency,
                           item.duration,
+                          item.instructions,
                         ]
                           .filter(Boolean)
                           .join(' • ')}
@@ -1529,44 +1489,37 @@ export function PrescriptionView({
             <span>{isSaving ? tr('جاري الحفظ...', 'Saving...') : tr('حفظ التعديلات', 'Save Changes')}</span>
           </button>
 
-          {/* معاينة المقاسات والمسافات بالمسطرة قبل الطباعة */}
+          {/* معاينة */}
           <button
             type="button"
             onClick={() => setIsPrintPreviewOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-black transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-black transition-all cursor-pointer shadow-2xs"
             title={tr(
-              'معاينة الورقة بالمسطرة والتحقق من كافة المسافات بالسنتيمتر قبل الطباعة',
-              'Preview Rx paper with cm ruler guides before printing'
+              'معاينة الروشتة والتأكد من المقاسات قبل الطباعة',
+              'Preview Rx layout before printing'
             )}
           >
-            <Ruler className="w-4 h-4 text-amber-700" />
-            <span>{tr('معاينة المقاسات والمسافات 📏', 'Layout & Ruler Preview 📏')}</span>
+            <Eye className="w-4 h-4 text-amber-700" />
+            <span>{tr('معاينة', 'Preview')}</span>
           </button>
 
-          {/* طباعة أدوية فقط للورق المطبوع مسبقاً */}
+          {/* طباعة */}
           <button
             type="button"
             onClick={() => handleSmartPrintClick('plain')}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-black transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-black transition-all cursor-pointer shadow-2xs"
             title={tr(
-              'طباعة أدوية فقط بدون ترويسة أو توقيع (للورق الجاهز)',
-              'Print medications only without header or signature (pre-printed paper)'
+              'طباعة الروشتة على ورق العيادة',
+              'Print prescription on clinic paper'
             )}
           >
-            <FileCheck className="w-4 h-4 text-emerald-600" />
-            <span>
-              {tr('طباعة أدوية فقط (ورق بدون ترويسة) 📄', 'Medications Only (Pre-printed) 📄')}
-            </span>
-          </button>
-
-          {/* طباعة روشتة كاملة */}
-          <button
-            type="button"
-            onClick={() => handleSmartPrintClick('full')}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#D0E5DC] bg-[#E3F5EE]/60 hover:bg-[#E3F5EE] text-[#0B7B5E] text-xs font-bold transition-all cursor-pointer"
-          >
-            <Printer className="w-4 h-4" />
-            <span>{tr('طباعة كاملة', 'Full Print')}</span>
+            <Printer className="w-4 h-4 text-emerald-700" />
+            <span>{tr('طباعة', 'Print')}</span>
+            {hasBackPage && (
+              <span className="px-1.5 py-0.5 rounded-md bg-amber-200 text-amber-950 text-[10px] font-black">
+                {tr('وجه + ظهر', 'Front + Back')}
+              </span>
+            )}
           </button>
 
           <button
@@ -1719,16 +1672,16 @@ export function PrescriptionView({
       {/* نافذة معاينة المقاسات والمسافات بالمسطرة بالسنتيمتر */}
       {isPrintPreviewOpen && (
         <div
-          className="fixed inset-0 z-[110] bg-slate-900/80 backdrop-blur-xs flex flex-col p-3 sm:p-5 print:hidden animate-in fade-in duration-150"
+          className="fixed inset-0 z-[110] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:hidden animate-in fade-in duration-150 overflow-hidden"
           dir={dir}
           onClick={() => setIsPrintPreviewOpen(false)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl mx-auto flex flex-col max-h-[94vh] overflow-hidden"
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl mx-auto flex flex-col h-[90vh] max-h-[90vh] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* رأس نافذة المعاينة */}
-            <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/90">
+            <div className="shrink-0 p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/90">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
                   <Ruler className="w-5 h-5" />
@@ -1789,8 +1742,8 @@ export function PrescriptionView({
               </div>
             </div>
 
-            {/* منطقة عرض الورقة الفعلية مع المسطرة */}
-            <div className="flex-1 overflow-y-auto bg-slate-200/80 p-4 sm:p-6 flex flex-col items-center gap-6">
+            {/* منطقة عرض الورقة الفعلية مع المسطرة مع سكرول داخلي مرن وسلس */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-200/80 p-4 sm:p-6 flex flex-col items-center gap-6">
               <div className="text-xs font-bold text-slate-700 bg-white/90 px-4 py-2 rounded-xl border border-slate-300 shadow-2xs text-center">
                 {isAr ? (
                   <>
@@ -2353,28 +2306,36 @@ export function PrintablePrescriptionSlip({
                             )}
                           </div>
 
-                          {/* السطر الثاني: الجرعة والتكرار والمدة أسفل اسم الدواء مباشرة من اليسار */}
-                          <div className="pl-4 space-y-0 text-left">
-                            <div className="text-[11px] font-bold flex items-center gap-1.5 flex-wrap text-black">
+                          {/* السطر الثاني: الجرعة والتكرار والمدة أسفل اسم الدواء مباشرة من اليسار بالترتيب الدقيق: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة أسبوع */}
+                          <div className="pl-4 space-y-0 text-left" dir="ltr">
+                            <div
+                              dir="ltr"
+                              className="text-[11px] font-bold flex flex-row items-center gap-1.5 flex-wrap text-black justify-start text-left"
+                            >
                               {displayDose && (
-                                <span className="font-black">{displayDose}</span>
+                                <span className="font-black whitespace-nowrap">{displayDose}</span>
                               )}
                               {displayFrequency && (
-                                <span className="font-bold">
-                                  {displayDose ? '▪ ' : ''}{displayFrequency}
-                                </span>
+                                <>
+                                  {displayDose && (
+                                    <span className="font-bold text-slate-800 select-none">▪</span>
+                                  )}
+                                  <span className="font-bold whitespace-nowrap">{displayFrequency}</span>
+                                </>
                               )}
                               {displayDuration && (
-                                <span className="font-black">
-                                  {(displayDose || displayFrequency) ? '▪ ' : ''}
-                                  {displayDuration}
-                                </span>
+                                <>
+                                  {(displayDose || displayFrequency) && (
+                                    <span className="font-bold text-slate-800 select-none">▪</span>
+                                  )}
+                                  <span className="font-black whitespace-nowrap">{displayDuration}</span>
+                                </>
                               )}
                             </div>
 
                             {/* سطر الإرشادات والتعليمات الخاصة بالدواء إن وجد أسفل الجرعة مباشرة وسهم يشير لليمين باتجاه الجملة (►) */}
                             {item.instructions && (
-                              <div className="text-[10.5px] font-semibold text-slate-800 text-left">
+                              <div dir="ltr" className="text-[10.5px] font-semibold text-slate-800 text-left">
                                 <span>► {item.instructions}</span>
                               </div>
                             )}

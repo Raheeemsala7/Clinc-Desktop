@@ -17,6 +17,7 @@ export interface IPrescriptionItem {
 export interface IPrescription extends Document {
   id: string;
   visitId: string;
+  appointmentId?: string;
   patientId: string;
   doctorId: string;
   versionNumber: number;
@@ -56,6 +57,7 @@ const PrescriptionSchema = new Schema(
   {
     _id: { type: String, default: uuidv4 },
     visitId: { type: String, required: true, index: true },
+    appointmentId: { type: String, index: true },
     patientId: { type: String, required: true, index: true },
     doctorId: { type: String, required: true },
     versionNumber: { type: Number, default: 1 },

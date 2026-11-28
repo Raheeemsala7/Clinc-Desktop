@@ -33,6 +33,7 @@ export const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
   { id: 'users', title: 'المستخدمون', href: '/dashboard/users', icon: UserCog },
   { id: 'audit', title: 'سجل العمليات', href: '/dashboard/audit', icon: History },
   { id: 'settings', title: 'الإعدادات', href: '/dashboard/settings', icon: Settings },
+  { id: 'profile', title: 'الملف الشخصي والحساب', href: '/dashboard/profile', icon: UserCog },
 ];
 
 export const DOCTOR_NAV_ITEMS: DashboardNavItem[] = [
@@ -43,6 +44,7 @@ export const DOCTOR_NAV_ITEMS: DashboardNavItem[] = [
   { id: 'calendar', title: 'التقويم والمواعيد', href: '/dashboard/calendar', icon: Calendar },
   { id: 'weeklyHours', title: 'أوقات العمل الأسبوعية', href: '/dashboard/schedule', icon: Clock },
   { id: 'patients', title: 'المرضى', href: '/dashboard/view-patients', icon: Users },
+  { id: 'profile', title: 'الملف الشخصي والحساب', href: '/dashboard/profile', icon: UserCog },
 ];
 
 export const RECEPTIONIST_NAV_ITEMS: DashboardNavItem[] = [
@@ -54,6 +56,7 @@ export const RECEPTIONIST_NAV_ITEMS: DashboardNavItem[] = [
   { id: 'pricing', title: 'تسعير الخدمات', href: '/dashboard/pricing', icon: Coins },
   { id: 'expenses', title: 'المصروفات', href: '/dashboard/expenses', icon: Receipt },
   { id: 'closing', title: 'الإغلاق اليومي', href: '/dashboard/closing', icon: Lock },
+  { id: 'profile', title: 'الملف الشخصي والحساب', href: '/dashboard/profile', icon: UserCog },
 ];
 
 export const ROLE_CONFIG: Record<

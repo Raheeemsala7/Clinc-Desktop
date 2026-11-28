@@ -144,11 +144,25 @@ export function EntExaminationForm({
   });
 
   const [version, setVersion] = useState<number>(visit?.version || 1);
+  const [currentVisitId, setCurrentVisitId] = useState<string>(
+    visit?.id || visit?._id || appointment?.visitId || ''
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [isAdmitting, setIsAdmitting] = useState(false);
   const [currentStatus, setCurrentStatus] = useState<string>(appointment?.status || 'IN_PROGRESS');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+
+  // استجابة فورية لتغيير تبويب الرابط (tab=prescription أو tab=exam)
+  useEffect(() => {
+    if (requestedTab === 'prescription') {
+      setActiveTab('prescription');
+      setPrintTarget('prescription');
+    } else if (requestedTab === 'exam') {
+      setActiveTab('exam');
+      setPrintTarget('exam');
+    }
+  }, [requestedTab]);
 
   // اختصار لوحة المفاتيح Alt+R للتبديل السريع بين شيت الكشف والروشتة
   useEffect(() => {
@@ -272,8 +286,8 @@ export function EntExaminationForm({
   // دالة الحفظ
   const handleSave = async (showToast = true) => {
     const targetApptId = appointment?.id || appointment?._id || '';
-    const targetVisitId = visit?.id || visit?._id || '';
-    if (!targetApptId) {
+    const targetVisitId = currentVisitId || visit?.id || visit?._id || appointment?.visitId || targetApptId;
+    if (!targetApptId && !targetVisitId) {
       if (showToast) toast.error(tr('تعذر تحديد رقم الموعد', 'Unable to identify appointment ID'));
       return false;
     }
@@ -281,13 +295,16 @@ export function EntExaminationForm({
     setIsSaving(true);
     try {
       const res = await saveAppointmentExaminationAction(
-        targetApptId,
+        targetApptId || targetVisitId,
         targetVisitId,
         version,
         examData
       );
       if (res.status) {
         if (showToast) toast.success(tr('تم حفظ التعديلات بنجاح', 'Changes saved successfully'));
+        if ((res as any).payload?.id) {
+          setCurrentVisitId((res as any).payload.id);
+        }
         const savedCode = String(examData.fileNo || '').trim();
         if (savedCode) {
           lastSyncedFileNoRef.current = savedCode;
@@ -312,6 +329,31 @@ export function EntExaminationForm({
       setIsSaving(false);
     }
   };
+
+  // الحفظ التلقائي في الخلفية عند التعديل بدون تعطيل الطبيب
+  const isInitialMount = useRef(true);
+  const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+
+    autoSaveTimerRef.current = setTimeout(() => {
+      handleSave(false);
+    }, 2500);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, [examData]);
 
   // الانتقال إلى كتابة الروشتة مع حفظ التعديلات
   const handleProceedToPrescription = async () => {
@@ -340,8 +382,8 @@ export function EntExaminationForm({
     }
 
     const targetApptId = appointment?.id || appointment?._id || '';
-    const targetVisitId = visit?.id || visit?._id || '';
-    if (!targetApptId) {
+    const targetVisitId = currentVisitId || visit?.id || visit?._id || appointment?.visitId || targetApptId;
+    if (!targetApptId && !targetVisitId) {
       toast.error(tr('تعذر تحديد رقم الموعد', 'Unable to identify appointment ID'));
       return;
     }
@@ -349,7 +391,7 @@ export function EntExaminationForm({
     setIsFinishing(true);
     try {
       const res = await finishAndSubmitExamAction(
-        targetApptId,
+        targetApptId || targetVisitId,
         targetVisitId,
         version,
         examData
