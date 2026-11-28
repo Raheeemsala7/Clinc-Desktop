@@ -208,7 +208,7 @@ export function ClinicChatWidget() {
         const ticket = ticketData.payload?.ticket;
 
         const host = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
-        const socketUrl = `http://${host}:4000`;
+        const socketUrl = ticketData.socketUrl || `http://${host}:4000`;
 
         socket = io(socketUrl, {
           auth: { ticket },

@@ -63,6 +63,12 @@
     ${AndIf} ${FileExists} "$INSTDIR\resources\*.*"
       nsExec::Exec `"$SYSDIR\cmd.exe" /c rd /s /q "\\?\$INSTDIR\resources"`
     ${EndIf}
+    ReadRegStr $R3 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R3 != ""
+    ${AndIf} $R3 != $INSTDIR
+    ${AndIf} ${FileExists} "$R3\resources\*.*"
+      nsExec::Exec `"$SYSDIR\cmd.exe" /c rd /s /q "\\?\$R3\resources"`
+    ${EndIf}
   !endif
 !macroend
 

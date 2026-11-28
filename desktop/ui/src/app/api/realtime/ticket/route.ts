@@ -17,7 +17,8 @@ export async function POST(req: NextRequest) {
       },
     });
     const data = await res.json();
-    return NextResponse.json(data);
+    const socketUrl = apiUrl.replace(/\/api\/v1\/?$/, '');
+    return NextResponse.json({ ...data, socketUrl });
   } catch (err: any) {
     return NextResponse.json({ status: false, message: 'Failed to fetch socket ticket' }, { status: 500 });
   }

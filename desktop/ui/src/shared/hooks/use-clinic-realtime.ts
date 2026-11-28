@@ -32,6 +32,7 @@ export function useClinicRealtime() {
         if (!active) return;
 
         const socketUrl =
+          ticketData.socketUrl ||
           process.env.NEXT_PUBLIC_SOCKET_URL ||
           (typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:4000` : 'http://127.0.0.1:4000');
 
