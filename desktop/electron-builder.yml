@@ -41,6 +41,7 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   perMachine: true
+  include: resources/installer.nsh
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
   installerHeaderIcon: resources/icon.ico

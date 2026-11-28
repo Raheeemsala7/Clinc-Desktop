@@ -320,16 +320,20 @@ function buildMenu() {
             }
             try {
               isManualUpdateCheck = true;
+              const showMsg = (opts: Electron.MessageBoxOptions) =>
+                mainWindow && !mainWindow.isDestroyed()
+                  ? dialog.showMessageBox(mainWindow, opts)
+                  : dialog.showMessageBox(opts);
               const res = await autoUpdater.checkForUpdates();
               if (!res || !res.downloadPromise) {
                 isManualUpdateCheck = false;
-                dialog.showMessageBox({
+                showMsg({
                   type: 'info',
                   title: 'أحدث إصدار',
                   message: `البرنامج مُحدّث إلى آخر إصدار بالفعل (v${app.getVersion()})!`,
                 });
               } else {
-                dialog.showMessageBox({
+                showMsg({
                   type: 'info',
                   title: 'جاري تحميل التحديث',
                   message: `تم العثور على إصدار أحدث (v${res.updateInfo?.version || ''}) وجاري تحميله الآن تلقائياً في الخلفية...\n\nستظهر لك نافذة تأكيد فور اكتمال التحميل لإعادة تشغيل البرنامج وتطبيق التحديث.`,
@@ -337,7 +341,11 @@ function buildMenu() {
               }
             } catch (err: any) {
               isManualUpdateCheck = false;
-              dialog.showMessageBox({
+              const showErr = (opts: Electron.MessageBoxOptions) =>
+                mainWindow && !mainWindow.isDestroyed()
+                  ? dialog.showMessageBox(mainWindow, opts)
+                  : dialog.showMessageBox(opts);
+              showErr({
                 type: 'error',
                 title: 'خطأ أثناء فحص التحديثات',
                 message: 'تعذر الاتصال بـ GitHub أو التحقق من التحديثات:\n' + (err?.message || err),
@@ -725,7 +733,12 @@ function setupAutoUpdater() {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('app:update-downloaded', info);
       }
-      dialog.showMessageBox({
+      const showDialog = (opts: Electron.MessageBoxOptions) =>
+        mainWindow && !mainWindow.isDestroyed()
+          ? dialog.showMessageBox(mainWindow, opts)
+          : dialog.showMessageBox(opts);
+
+      showDialog({
         type: 'info',
         title: '✨ تم تحميل التحديث الجديد بنجاح!',
         message: `تم تحميل الإصدار الجديد (v${info.version}) وهو جاهز للتثبيت.\n\nهل ترغب في إعادة تشغيل البرنامج الآن لتطبيق التحديث فوراً؟`,
@@ -733,6 +746,7 @@ function setupAutoUpdater() {
         defaultId: 0,
       }).then((ret) => {
         if (ret.response === 0) {
+          ProcessSupervisor.stopAll();
           autoUpdater.quitAndInstall();
         }
       });
@@ -769,6 +783,7 @@ ipcMain.handle('app:check-for-updates', async () => {
 });
 
 ipcMain.handle('app:install-update-now', async () => {
+  ProcessSupervisor.stopAll();
   autoUpdater.quitAndInstall();
 });
 

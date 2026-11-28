@@ -16,6 +16,7 @@ function supervisorLog(msg: string) {
 
 export class ProcessSupervisor {
   private static children: ChildProcess[] = [];
+  private static hasStopped = false;
 
   static checkPortOnce(port: number, host: string): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
@@ -270,6 +271,7 @@ export class ProcessSupervisor {
       supervisorLog(`[API-ERR] ${data.toString().trim()}`);
     });
 
+    this.hasStopped = false;
     this.children.push(child);
     return child;
   }
@@ -372,11 +374,16 @@ export class ProcessSupervisor {
       supervisorLog(`[NEXT-ERR] ${data.toString().trim()}`);
     });
 
+    this.hasStopped = false;
     this.children.push(child);
     return child;
   }
 
   static stopAll() {
+    if (this.hasStopped && this.children.length === 0) {
+      return;
+    }
+    this.hasStopped = true;
     supervisorLog('🛑 [SUPERVISOR] Terminating all background processes...');
     for (const child of this.children) {
       try {
