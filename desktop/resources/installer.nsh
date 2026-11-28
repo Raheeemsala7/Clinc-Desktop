@@ -1,6 +1,9 @@
 ; Custom NSIS installer hook for Medora / Clinic Management System
-; Ensures all Electron processes and child Node.js servers inside $INSTDIR are cleanly terminated
-; before upgrading or uninstalling, preventing "Clinic Management System cannot be closed" loops.
+; 1. Force-closes Clinic Management System.exe (/f /t) and child node.exe servers inside $INSTDIR.
+; 2. Removes $INSTDIR\resources using \\?\ long-path prefix BEFORE old uninstaller runs,
+;    preventing old uninstaller's un.atomicRMDir from hitting Windows MAX_PATH (260 chars)
+;    and falsely reporting "Clinic Management System cannot be closed".
+; 3. Overrides customRemoveFiles so future versions delete files directly without moving to %TEMP%.
 
 !macro customCheckAppRunning
   !define _CHECK_DONE_LBL "customCheckAppDone_${__LINE__}"
@@ -15,7 +18,6 @@
   ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
   ${If} $R0 == 0
     ${If} ${isUpdated}
-      ; Give autoUpdater a brief moment to finish quitting gracefully
       Sleep 600
     ${EndIf}
 
@@ -53,4 +55,22 @@
   !undef _CHECK_DONE_LBL
   !undef _CHECK_LOOP_LBL
   !undef _CHECK_RETRY_LBL
+
+  ; Pre-clean deep Next.js standalone resources using \\?\ before uninstallOldVersion runs
+  ; so older uninstallers never fail un.atomicRMDir on >260 char paths in %TEMP%
+  !ifndef BUILD_UNINSTALLER
+    ${If} $INSTDIR != ""
+    ${AndIf} ${FileExists} "$INSTDIR\resources\*.*"
+      nsExec::Exec `"$SYSDIR\cmd.exe" /c rd /s /q "\\?\$INSTDIR\resources"`
+    ${EndIf}
+  !endif
+!macroend
+
+!macro customRemoveFiles
+  ${If} $INSTDIR != ""
+    ${If} ${FileExists} "$INSTDIR\resources\*.*"
+      nsExec::Exec `"$SYSDIR\cmd.exe" /c rd /s /q "\\?\$INSTDIR\resources"`
+    ${EndIf}
+    RMDir /r "$INSTDIR"
+  ${EndIf}
 !macroend
