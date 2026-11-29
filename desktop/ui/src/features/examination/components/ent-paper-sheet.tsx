@@ -56,13 +56,13 @@ function PaperTextarea({
       rows={rows}
       value={value || ''}
       readOnly={readOnly}
-      placeholder={placeholder}
+      placeholder={readOnly ? '' : placeholder}
       onChange={(e) => {
         onChange?.(e.target.value);
         e.target.style.height = 'auto';
         e.target.style.height = `${e.target.scrollHeight}px`;
       }}
-      className={`w-full border-b border-dotted border-black bg-transparent px-1 focus:outline-none resize-none leading-snug overflow-hidden ${className}`}
+      className={`w-full border-b border-dotted border-black bg-transparent px-1 focus:outline-none resize-none leading-snug overflow-hidden print:placeholder:text-transparent ${className}`}
     />
   );
 }
@@ -532,7 +532,11 @@ export function EntPaperSheet({
       {/* 📄 الورقة الأولى (Sheet 1) - مطابقة تماماً للصورة الأولى         */}
       {/* ============================================================== */}
       <div
-        className="sheet-page-1 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full transition-all duration-150 origin-top"
+        className={`sheet-page-1 ${
+          isPrintOnly
+            ? 'sheet-print-page w-full'
+            : 'bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3'
+        } transition-all duration-150 origin-top`}
         style={{
           zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
         }}
@@ -648,11 +652,12 @@ export function EntPaperSheet({
         <div id="section-complaint" className="space-y-1 pt-1 scroll-mt-24 transition-all duration-300">
           <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Complaint:</span>
           <textarea
-            rows={2}
+            rows={isPrintOnly ? (examData.complaint ? 2 : 1) : 2}
             value={examData.complaint || ''}
+            readOnly={isPrintOnly}
             onChange={(e) => setField('complaint', e.target.value)}
-            placeholder="اكتب شكوى المريض الرئيسية..."
-            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none"
+            placeholder={isPrintOnly ? '' : "اكتب شكوى المريض الرئيسية..."}
+            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none print:placeholder:text-transparent"
           />
         </div>
 
@@ -660,11 +665,12 @@ export function EntPaperSheet({
         <div id="section-history" className="space-y-1 scroll-mt-24 transition-all duration-300">
           <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">History of present illness:</span>
           <textarea
-            rows={5}
+            rows={isPrintOnly ? (examData.historyOfPresentIllness ? 3 : 2) : 5}
             value={examData.historyOfPresentIllness || ''}
+            readOnly={isPrintOnly}
             onChange={(e) => setField('historyOfPresentIllness', e.target.value)}
-            placeholder="تفاصيل الشكوى الحالية وتطور الأعراض..."
-            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none"
+            placeholder={isPrintOnly ? '' : "تفاصيل الشكوى الحالية وتطور الأعراض..."}
+            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none print:placeholder:text-transparent"
           />
         </div>
 
@@ -719,7 +725,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Examination : & فحص الأذن (Ear) المكبّر والمطابق للصورة المرفقة */}
         <div id="section-examination" className="space-y-1 scroll-mt-24 transition-all duration-300">
@@ -792,7 +798,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* فحص الاتزان (Vestibular Assessment) - 3 أعمدة */}
         <div className="space-y-1.5 text-[12px]">
@@ -881,7 +887,11 @@ export function EntPaperSheet({
       {/* 📄 الورقة الثانية (Sheet 2) - مطابقة تماماً للصورة الثانية       */}
       {/* ============================================================== */}
       <div
-        className="sheet-page-2 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full transition-all duration-150 origin-top"
+        className={`sheet-page-2 ${
+          isPrintOnly
+            ? 'sheet-print-page w-full'
+            : 'bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3'
+        } transition-all duration-150 origin-top`}
         style={{
           zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
         }}
@@ -978,7 +988,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Oropharynx & Mallampati classification */}
         <div className="grid grid-cols-12 gap-3 items-start">
@@ -1076,7 +1086,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Larynx & Head & Neck */}
         <div id="section-larynx" className="space-y-1 scroll-mt-24 transition-all duration-300">
@@ -1127,7 +1137,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Investigations (فحوصات الحاضر والمطلوب مع إمكانية إضافة وحذف أكثر من فحص) */}
         <div className="space-y-2 text-[12px]">
@@ -1239,7 +1249,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Diagnosis (التشخيص الطبي) - تم وضعه قبل Treatment مباشرة بناءً على طلب الدكتور */}
         <div id="section-diagnosis" className="space-y-1 scroll-mt-24 transition-all duration-300">
@@ -1256,7 +1266,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Treatment (ملاحظات العلاج الأساسية بالورقة) */}
         <div className="space-y-1">
@@ -1271,7 +1281,7 @@ export function EntPaperSheet({
         </div>
 
         {/* خط فاصل منقط */}
-        <div className="border-b border-dotted border-black my-2" />
+        <div className="border-b border-dotted border-black my-2 print:my-1" />
 
         {/* Follow up & Operations */}
         <div className="space-y-1.5 text-[12px]">
@@ -1309,7 +1319,7 @@ export function EntPaperSheet({
           </div>
 
           {/* خط فاصل منقط */}
-          <div className="border-b border-dotted border-black my-2" />
+          <div className="border-b border-dotted border-black my-2 print:my-1" />
 
           {/* قسم الزيارات الإضافية المتعددة (2nd, 3rd, 4th, 5th... Visits) */}
           <div id="section-visits" className="space-y-2 pt-1 scroll-mt-24 transition-all duration-300">

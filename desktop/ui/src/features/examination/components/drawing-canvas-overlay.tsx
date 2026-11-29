@@ -325,7 +325,7 @@ export function DrawingCanvasOverlay({
 
       {/* الحاوية: الخلفية التشريحية وتحتها كانفاس الرسم التفاعلي مطابقة للأصل */}
       <div
-        className="relative group border border-transparent hover:border-[#D0E5DC]/60 rounded-2xl overflow-hidden bg-transparent transition-all print:border-none print:shadow-none"
+        className="relative group border border-transparent hover:border-[#D0E5DC]/60 rounded-2xl overflow-hidden bg-transparent transition-all print:border-none print:shadow-none max-w-full print:max-w-full"
         style={{ width: `${width}px`, height: `${height}px` }}
       >
         {/* الطبقة 1: الرسم التشريحي الأساسي (صورة حقيقية أو SVG) */}

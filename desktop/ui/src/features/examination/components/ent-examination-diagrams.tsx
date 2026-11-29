@@ -251,12 +251,12 @@ export function MallampatiSelector({
       dir={dir}
       className="p-3 bg-slate-50/80 border border-slate-200 rounded-2xl select-none print:border-none print:p-0 print:bg-transparent"
     >
-      <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-200">
+      <div className="flex items-center justify-between mb-2 pb-1.5 print:mb-1 print:pb-0.5 border-b border-slate-200">
         <div className="flex items-center gap-2">
           <span className="text-xs font-black text-slate-900">
             {tr('تصنيف مالامباتي (Mallampati):', 'Mallampati Classification:')}
           </span>
-          <span className="text-[11px] font-bold text-slate-500">
+          <span className="text-[11px] font-bold text-slate-500 print:hidden">
             {tr('اختر درجة الرؤية المناسبة للمريض', 'Select airway visibility class')}
           </span>
         </div>
@@ -265,7 +265,7 @@ export function MallampatiSelector({
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 print:gap-1.5">
         {classes.map((c) => {
           const isSelected = selectedClass === c.id;
           return (
@@ -273,7 +273,7 @@ export function MallampatiSelector({
               key={c.id}
               type="button"
               onClick={() => onSelect?.(c.id)}
-              className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer relative group ${
+              className={`flex flex-col items-center p-2 print:p-1 rounded-xl border text-center transition-all cursor-pointer relative group ${
                 isSelected
                   ? 'bg-[#E3F5EE]/90 border-[#0B7B5E] ring-2 ring-blue-500/30 shadow-xs print:border-black print:bg-transparent'
                   : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/50 print:border-none'
@@ -285,17 +285,17 @@ export function MallampatiSelector({
                 </div>
               )}
               {/* صورة الصنف من SVG الأصلي */}
-              <div className="w-full h-24 sm:h-28 flex items-center justify-center bg-white rounded-lg p-1 mb-1.5 border border-slate-100">
+              <div className="w-full h-24 sm:h-28 print:h-12 flex items-center justify-center bg-white rounded-lg p-1 print:p-0.5 mb-1.5 print:mb-0.5 border border-slate-100 print:border-none">
                 <img
                   src={c.img}
                   alt={c.label}
                   className="w-full h-full object-contain pointer-events-none"
                 />
               </div>
-              <span className={`text-xs font-black ${isSelected ? 'text-[#074C3A]' : 'text-slate-900'}`}>
+              <span className={`text-xs print:text-[10px] font-black ${isSelected ? 'text-[#074C3A]' : 'text-slate-900'}`}>
                 {c.label}
               </span>
-              <span className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
+              <span className="text-[10px] print:text-[8px] text-slate-500 line-clamp-1 mt-0.5">
                 {c.sublabel}
               </span>
             </button>

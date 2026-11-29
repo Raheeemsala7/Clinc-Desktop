@@ -225,14 +225,35 @@
     height: 0 !important;
     background: transparent !important;
   }
+  .sheet-print-page {
+    width: 100% !important;
+    height: calc(297mm - 8mm) !important;
+    max-height: calc(297mm - 8mm) !important;
+    min-height: calc(297mm - 8mm) !important;
+    box-sizing: border-box !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    overflow: hidden !important;
+    border: 2px solid #000000 !important;
+    background: #ffffff !important;
+    padding: 4mm 5mm !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+  }
   .sheet-page-1 {
     page-break-after: always !important;
     break-after: page !important;
-    display: block !important;
+    page-break-before: avoid !important;
+    break-before: avoid !important;
+    display: flex !important;
   }
   .sheet-page-2 {
     page-break-before: always !important;
     break-before: page !important;
-    display: block !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    display: flex !important;
   }
 }

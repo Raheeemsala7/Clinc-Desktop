@@ -23,7 +23,7 @@ interface PatientProfileViewProps {
   details: PatientDetails;
 }
 
-type TabType = 'overview' | 'visits' | 'prescriptions' | 'payments' | 'attachments' | 'notes';
+type TabType = 'visits' | 'prescriptions' | 'payments' | 'attachments' | 'notes';
 
 export function PatientProfileView({ details }: PatientProfileViewProps) {
   const { isAr, dir, tr } = useAppLocale();
@@ -77,7 +77,6 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
   };
 
   const tabs: Array<{ id: TabType; label: string }> = [
-    { id: 'overview', label: tr('نظرة عامة', 'Overview') },
     {
       id: 'visits',
       label: tr(
@@ -338,58 +337,6 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                       </div>
                     ))
                   )}
-                </div>
-              )}
-
-              {activeTab === 'overview' && (
-                <div className="p-5 space-y-4">
-                  {/* ملخص الزيارة الأخيرة */}
-                  {details.lastVisit ? (
-                    <div className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200/70 text-start space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-[#074C3A]">
-                          {tr('آخر زيارة للمريض بالعيادة', 'Latest Clinic Visit')}
-                        </span>
-                        {details.lastVisit.date && (
-                          <span className="text-xs font-mono font-bold text-slate-500">
-                            {new Date(details.lastVisit.date).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
-                        <div>
-                          <span className="text-slate-400 block">{tr('الطبيب المعالج:', 'Doctor:')}</span>
-                          <span className="font-bold text-slate-700">{details.lastVisit.doctorName || tr('طبيب العيادة', 'Clinic Doctor')}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block">{tr('نوع الكشف:', 'Visit Type:')}</span>
-                          <span className="font-bold text-slate-700">{details.lastVisit.appointmentType || tr('كشف', 'Exam')}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block">{tr('التشخيص المبدئي:', 'Diagnosis:')}</span>
-                          <span className="font-bold text-[#0B7B5E]">{details.lastVisit.diagnosis || tr('تم الفحص السريري', 'Clinical exam')}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {/* آخر الزيارات المسجلة */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-black text-slate-700">{tr('أحدث الكشوفات والزيارات', 'Recent Visits')}</h4>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('visits')}
-                        className="text-xs font-bold text-[#0B7B5E] hover:underline cursor-pointer"
-                      >
-                        {tr('عرض كل الزيارات ←', 'View all visits →')}
-                      </button>
-                    </div>
-                    <PatientVisitsTable
-                      visits={details.previousAppointments?.slice(0, 3) || []}
-                      onViewPrescription={handleOpenRxFromVisit}
-                    />
-                  </div>
                 </div>
               )}
 

@@ -191,18 +191,37 @@ export function EntExaminationForm({
     }
   }, [requestedTab]);
 
-  // اختصار لوحة المفاتيح Alt+R للتبديل السريع بين شيت الكشف والروشتة
+  // اختصارات لوحة المفاتيح
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Alt+R: التبديل السريع بين شيت الكشف والروشتة
       if (e.altKey && (e.key === 'r' || e.key === 'R' || e.key === 'ق')) {
         e.preventDefault();
-        setActiveTab((prev) => (prev === 'exam' ? 'prescription' : 'exam'));
+        setActiveTab((prev) => {
+          const next = prev === 'exam' ? 'prescription' : 'exam';
+          setPrintTarget(next);
+          return next;
+        });
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      // Alt+P: طباعة فورية للشيت أو الروشتة حسب التبويب النشط
+      if (e.altKey && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) {
+        e.preventDefault();
+        if (activeTab === 'exam') {
+          handlePrintExam();
+        } else {
+          setExternalRxPrintReq((prev) => ({ seq: (prev?.seq || 0) + 1, mode: 'plain' }));
+        }
+      }
+      // Alt+S: حفظ سريع
+      if (e.altKey && (e.key === 's' || e.key === 'S' || e.key === 'س')) {
+        e.preventDefault();
+        handleSave(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [activeTab]);
 
   // مزامنة فورية لـ File NO عند تحديث كود المريض من الخادم (router.refresh) أو عبر Socket.IO (الاستقبال <-> الطبيب)
   useEffect(() => {
@@ -442,12 +461,17 @@ export function EntExaminationForm({
     }
   };
 
-  // طباعة شيت الكشف طبق الأصل
+  // طباعة شيت الكشف طبق الأصل (وش وضهر على ورقتين A4)
   const handlePrintExam = () => {
     setPrintTarget('exam');
     setTimeout(() => {
-      window.print();
-    }, 150);
+      const electronApi = (window as any).electronAPI;
+      if (electronApi?.printCurrentWindow) {
+        electronApi.printCurrentWindow({ duplexMode: 'longEdge' }).catch(() => window.print());
+      } else {
+        window.print();
+      }
+    }, 180);
   };
 
   // طباعة الروشتة الطبية (كاملة، أو الوجه فقط، أو الظهر فقط، أو Duplex)
@@ -550,7 +574,10 @@ export function EntExaminationForm({
             <div className="inline-flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 shadow-2xs">
               <button
                 type="button"
-                onClick={() => setActiveTab('exam')}
+                onClick={() => {
+                  setActiveTab('exam');
+                  setPrintTarget('exam');
+                }}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   activeTab === 'exam'
                     ? 'bg-white text-[#074C3A] shadow-xs'
@@ -563,7 +590,10 @@ export function EntExaminationForm({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('prescription')}
+                onClick={() => {
+                  setActiveTab('prescription');
+                  setPrintTarget('prescription');
+                }}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   activeTab === 'prescription'
                     ? 'bg-white text-[#074C3A] shadow-xs'
@@ -736,10 +766,11 @@ export function EntExaminationForm({
             <button
               type="button"
               onClick={handlePrintExam}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100/80 text-[#074C3A] text-xs font-black transition-all shadow-2xs cursor-pointer"
+              title={tr('طباعة استمارة الكشف في ورقتين وش وضهر A4', 'Print 2-page duplex A4 examination sheet')}
             >
-              <Printer className="w-4 h-4 text-slate-500" />
-              <span>{tr('طباعة شيت الكشف (طبق الأصل)', 'Print Examination Sheet')}</span>
+              <Printer className="w-4 h-4 text-[#0B7B5E]" />
+              <span>{tr('طباعة استمارة الكشف (وش وضهر A4)', 'Print Exam Sheet (Duplex A4)')}</span>
             </button>
 
             <button
@@ -805,27 +836,79 @@ export function EntExaminationForm({
       {/* 4. قسم الطباعة المخصص (@media print)                           */}
       {/* ============================================================== */}
 
-      {/* هدف الطباعة 1: شيت الكشف الطبي طبق الأصل (الصفحة 1 والصفحة 2) */}
-      <div className={`hidden ${printTarget === 'exam' ? 'print:block' : ''}`}>
-        <EntPaperSheet
-          examData={examData}
-          patient={effectivePatient}
-          doctor={doctor}
-          onChange={setExamData}
-          isPrintOnly={true}
-        />
-      </div>
+      {/* هدف الطباعة 1: شيت الكشف الطبي طبق الأصل (ورقتين وش وضهر A4) */}
+      {printTarget === 'exam' && (
+        <div className="hidden print:block print:w-full print:m-0 print:p-0">
+          <style dangerouslySetInnerHTML={{ __html: `
+            @page {
+              size: A4 portrait;
+              margin: 4mm 5mm;
+            }
+            @media print {
+              html, body {
+                width: 100% !important;
+                height: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                background-color: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                overflow: visible !important;
+              }
+              .sheet-print-page {
+                width: 100% !important;
+                height: calc(297mm - 8mm) !important;
+                max-height: calc(297mm - 8mm) !important;
+                min-height: calc(297mm - 8mm) !important;
+                box-sizing: border-box !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                overflow: hidden !important;
+                border: 2px solid #000000 !important;
+                background: #ffffff !important;
+                padding: 4mm 5mm !important;
+                margin: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+              }
+              .sheet-page-1 {
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-before: avoid !important;
+                break-before: avoid !important;
+              }
+              .sheet-page-2 {
+                page-break-before: always !important;
+                break-before: page !important;
+                page-break-after: avoid !important;
+                break-after: avoid !important;
+              }
+            }
+          `}} />
+          <EntPaperSheet
+            examData={examData}
+            patient={effectivePatient}
+            doctor={doctor}
+            onChange={setExamData}
+            isPrintOnly={true}
+          />
+        </div>
+      )}
 
       {/* هدف الطباعة 2: الروشتة الطبية الرسمية للمريض */}
-      <div className={`hidden ${printTarget === 'prescription' ? 'print:block' : ''}`}>
-        <PrintablePrescriptionSlip
-          examData={examData}
-          patient={effectivePatient}
-          doctor={doctor}
-          printMode={rxPrintMode}
-          pageMode={rxPrintPageMode}
-        />
-      </div>
+      {printTarget === 'prescription' && (
+        <div className="hidden print:block">
+          <PrintablePrescriptionSlip
+            examData={examData}
+            patient={effectivePatient}
+            doctor={doctor}
+            printMode={rxPrintMode}
+            pageMode={rxPrintPageMode}
+          />
+        </div>
+      )}
     </div>
   );
 }
