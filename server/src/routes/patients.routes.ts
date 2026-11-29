@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { patientsController } from '../controllers/patients.controller';
+import { prescriptionsController } from '../controllers/prescriptions.controller';
 import { authMiddleware, requireRoles } from '../middleware/auth';
 
 const router = Router();
@@ -17,6 +18,11 @@ router.get(
   '/:id/booking-summary',
   requireRoles('ADMIN', 'DOCTOR', 'RECEPTION'),
   patientsController.getPatientBookingSummary,
+);
+router.get(
+  '/:id/prescriptions',
+  requireRoles('ADMIN', 'DOCTOR'),
+  prescriptionsController.getByPatient,
 );
 
 export default router;

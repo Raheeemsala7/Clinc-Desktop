@@ -1,9 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Plus, Edit2, Trash2, Pill, Printer, FileText, FileCheck, ExternalLink, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Plus,
+  Edit2,
+  Trash2,
+  Pill,
+  Printer,
+  FileText,
+  FileCheck,
+  ExternalLink,
+  X,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { PrintablePrescriptionSlip } from '@/features/examination/components/prescription-view';
 import { PatientDetails, Patient } from '../types/patient';
@@ -32,6 +46,23 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
   const [activeTab, setActiveTab] = useState<TabType>('visits');
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+
+  // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
+  const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});
+
+  const toggleRxCollapse = (id: string) => {
+    setCollapsedRxIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // ترتيب الروشتات من الأحدث إلى الأقدم (Newest First)
+  const sortedPrescriptions = useMemo(() => {
+    if (!details.prescriptions || !Array.isArray(details.prescriptions)) return [];
+    return [...details.prescriptions].sort((a: any, b: any) => {
+      const dateA = new Date((a as any).visitDate || a.createdAt || 0).getTime();
+      const dateB = new Date((b as any).visitDate || b.createdAt || 0).getTime();
+      return dateB - dateA;
+    });
+  }, [details.prescriptions]);
 
   // حالة مودال معاينة وطباعة الروشتة المباشرة
   const [previewRx, setPreviewRx] = useState<{
@@ -230,7 +261,7 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
 
               {activeTab === 'prescriptions' && (
                 <div className="space-y-4">
-                  {(!details.prescriptions || details.prescriptions.length === 0) ? (
+                  {sortedPrescriptions.length === 0 ? (
                     <div className="p-8 text-center text-slate-400 text-xs bg-slate-50/50 rounded-2xl">
                       {tr(
                         'لا توجد روشتات علاجية مسجلة سابقة لهذا المريض',
@@ -238,104 +269,152 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                       )}
                     </div>
                   ) : (
-                    details.prescriptions.map((rx, idx) => (
-                      <div
-                        key={rx.id || idx}
-                        className="bg-white border-2 border-slate-100 hover:border-[#D0E5DC] rounded-2xl p-4 sm:p-5 shadow-xs transition-all space-y-3"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-[#E3F5EE] text-[#0B7B5E] flex items-center justify-center font-black text-sm">
-                              ℞
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <h4 className="font-black text-sm text-[#074C3A]">
-                                  {tr(
-                                    `روشتة علاجية #${details.prescriptions!.length - idx}`,
-                                    `Prescription #${details.prescriptions!.length - idx}`
-                                  )}
-                                </h4>
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E3F5EE] text-[#0B7B5E] font-bold text-[11px] border border-[#D0E5DC]">
-                                  <span>{tr('تاريخ الزيارة:', 'Visit Date:')}</span>
-                                  <strong className="font-mono" dir="ltr">
-                                    {(rx as any).visitDate || (rx.createdAt ? new Date(rx.createdAt).toISOString().slice(0, 10) : '—')}
-                                  </strong>
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-500 font-bold mt-0.5">
-                                {tr('الطبيب المعالج:', 'Attending Doctor:')}{' '}
-                                <strong className="text-slate-700">{rx.doctorName || tr('د. إسلام', 'Dr. Eslam')}</strong>
-                                {(rx as any).diagnosis && (
-                                  <span className="ms-2 text-slate-600">
-                                    {tr('· التشخيص:', '· Diagnosis:')}{' '}
-                                    <strong className="text-[#074C3A]">{(rx as any).diagnosis}</strong>
-                                  </span>
-                                )}
-                              </p>
-                            </div>
-                          </div>
+                    sortedPrescriptions.map((rx, idx) => {
+                      const rxKey = String(rx.id || (rx as any)._id || idx);
+                      const isCollapsed = Boolean(collapsedRxIds[rxKey]);
+                      const rxNumber = sortedPrescriptions.length - idx;
+                      const visitDateStr =
+                        (rx as any).visitDate ||
+                        (rx.createdAt
+                          ? new Date(rx.createdAt).toISOString().slice(0, 10)
+                          : '—');
+                      const items = rx.items || [];
 
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewRx({ rx, mode: 'full' })}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>{tr('طباعة ومعاينة الروشتة', 'Print & Preview Rx')}</span>
-                            </button>
-                            {((rx as any).appointmentId || rx.visitId) && (
-                              <Link
-                                href={`/dashboard/examination/${(rx as any).appointmentId || rx.visitId}?tab=prescription`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
-                                title={tr('فتح ملف الكشف بالكامل', 'Open full examination file')}
+                      return (
+                        <div
+                          key={rxKey}
+                          className="bg-white border-2 border-slate-100 hover:border-[#D0E5DC] rounded-2xl shadow-xs transition-all overflow-hidden"
+                        >
+                          {/* رأس الروشتة القابل للطي (Accordion Header - افتراضياً مفتوح) */}
+                          <div
+                            onClick={() => toggleRxCollapse(rxKey)}
+                            className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-slate-50/60 to-white hover:bg-slate-50 cursor-pointer select-none transition-colors"
+                          >
+                            <div className="flex items-center gap-3">
+                              {/* أيقونة الطي والتوسيع الدائرية */}
+                              <div
+                                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
+                                  isCollapsed
+                                    ? 'bg-slate-100 text-slate-400'
+                                    : 'bg-[#E3F5EE] text-[#0B7B5E]'
+                                }`}
                               >
-                                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{tr('الكشف', 'Examination')}</span>
-                              </Link>
-                            )}
-                          </div>
-                        </div>
+                                <ChevronDown
+                                  className={`w-4 h-4 transition-transform duration-200 ${
+                                    isCollapsed ? (isAr ? 'rotate-90' : '-rotate-90') : 'rotate-0'
+                                  }`}
+                                />
+                              </div>
 
-                        {/* جدول الأدوية */}
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-start text-xs border-collapse">
-                            <thead>
-                              <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-100">
-                                <th className="py-2 px-3 text-start">{tr('اسم الدواء', 'Medication')}</th>
-                                <th className="py-2 px-3 text-center">{tr('النوع (Form)', 'Form')}</th>
-                                <th className="py-2 px-3 text-center">{tr('التركيز', 'Strength')}</th>
-                                <th className="py-2 px-3 text-center">{tr('الجرعة', 'Dose')}</th>
-                                <th className="py-2 px-3 text-center">{tr('التكرار', 'Frequency')}</th>
-                                <th className="py-2 px-3 text-center">{tr('المدة', 'Duration')}</th>
-                                <th className="py-2 px-3 text-start">{tr('التعليمات', 'Instructions')}</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 font-medium">
-                              {rx.items?.map((item: any, i: number) => (
-                                <tr key={item.id || i} className="hover:bg-slate-50/50">
-                                  <td className="py-2 px-3 font-bold text-[#074C3A] font-mono">{item.drugName}</td>
-                                  <td className="py-2 px-3 text-center text-slate-700 font-bold">{item.form || '—'}</td>
-                                  <td className="py-2 px-3 text-center font-mono font-bold text-slate-800">{item.concentration || '—'}</td>
-                                  <td className="py-2 px-3 text-center font-bold text-slate-700">{item.dose || '—'}</td>
-                                  <td className="py-2 px-3 text-center text-slate-600">{item.frequency || '—'}</td>
-                                  <td className="py-2 px-3 text-center text-slate-600">{item.duration || '—'}</td>
-                                  <td className="py-2 px-3 text-slate-600 font-bold">{item.instructions || '—'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h4 className="font-black text-sm text-[#074C3A]">
+                                    {tr(`روشتة علاجية #${rxNumber}`, `Prescription #${rxNumber}`)}
+                                  </h4>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E3F5EE] text-[#0B7B5E] font-bold text-[11px] border border-[#D0E5DC]">
+                                    <span>{tr('تاريخ الزيارة:', 'Visit Date:')}</span>
+                                    <strong className="font-mono" dir="ltr">
+                                      {visitDateStr}
+                                    </strong>
+                                  </span>
+                                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                                    {tr(`${items.length} أدوية`, `${items.length} drugs`)}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 font-bold">
+                                  {tr('الطبيب المعالج:', 'Attending Doctor:')}{' '}
+                                  <strong className="text-slate-700">
+                                    {rx.doctorName || tr('د. إسلام', 'Dr. Eslam')}
+                                  </strong>
+                                  {(rx as any).diagnosis && (
+                                    <span className="ms-2 text-slate-600">
+                                      {tr('· التشخيص:', '· Diagnosis:')}{' '}
+                                      <strong className="text-[#074C3A]">{(rx as any).diagnosis}</strong>
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
 
-                        {rx.notes && (
-                          <div className="bg-slate-50 p-2.5 rounded-xl text-xs text-slate-600">
-                            <span className="font-bold text-slate-800">{tr('ملاحظات الطبيب: ', 'Doctor Notes: ')}</span>
-                            <span>{rx.notes}</span>
+                            {/* أزرار الإجراءات */}
+                            <div
+                              className="flex items-center gap-2 self-end sm:self-auto"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setPreviewRx({ rx, mode: 'full' })}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>{tr('طباعة ومعاينة الروشتة', 'Print & Preview Rx')}</span>
+                              </button>
+                              {((rx as any).appointmentId || rx.visitId) && (
+                                <Link
+                                  href={`/dashboard/examination/${(rx as any).appointmentId || rx.visitId}?tab=prescription`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                                  title={tr('فتح ملف الكشف بالكامل', 'Open full examination file')}
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>{tr('الكشف', 'Examination')}</span>
+                                </Link>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    ))
+
+                          {/* جسم الروشتة (جدول الأدوية والملاحظات - يفتح افتراضياً) */}
+                          {!isCollapsed && (
+                            <div className="p-4 sm:p-5 pt-0 space-y-3 border-t border-slate-100">
+                              <div className="overflow-x-auto rounded-xl border border-slate-100">
+                                <table className="w-full text-start text-xs border-collapse">
+                                  <thead>
+                                    <tr className="bg-slate-50 text-slate-600 font-black border-b border-slate-200/80">
+                                      <th className="py-2.5 px-3 text-center w-10">#</th>
+                                      <th className="py-2.5 px-3 text-start">{tr('اسم الدواء', 'Medication')}</th>
+                                      <th className="py-2.5 px-3 text-center">{tr('النوع (Form)', 'Form')}</th>
+                                      <th className="py-2.5 px-3 text-center">{tr('التركيز', 'Strength')}</th>
+                                      <th className="py-2.5 px-3 text-center">{tr('الجرعة', 'Dose')}</th>
+                                      <th className="py-2.5 px-3 text-center">{tr('التكرار', 'Frequency')}</th>
+                                      <th className="py-2.5 px-3 text-center">{tr('المدة', 'Duration')}</th>
+                                      <th className="py-2.5 px-3 text-start">{tr('التعليمات', 'Instructions')}</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 font-medium">
+                                    {items.length === 0 ? (
+                                      <tr>
+                                        <td colSpan={8} className="py-4 text-center text-slate-400 text-xs">
+                                          {tr('لا توجد أدوية مسجلة في هذه الروشتة', 'No medications recorded in this prescription')}
+                                        </td>
+                                      </tr>
+                                    ) : (
+                                      items.map((item: any, i: number) => (
+                                        <tr key={item.id || i} className="hover:bg-slate-50/70 transition-colors">
+                                          <td className="py-2.5 px-3 text-center font-bold text-slate-400 font-mono text-[11px]">{i + 1}</td>
+                                          <td className="py-2.5 px-3 font-black text-[#074C3A] font-mono text-sm">{item.drugName}</td>
+                                          <td className="py-2.5 px-3 text-center text-slate-700 font-bold">{item.form || '—'}</td>
+                                          <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{item.concentration || '—'}</td>
+                                          <td className="py-2.5 px-3 text-center font-bold text-slate-700">{item.dose || '—'}</td>
+                                          <td className="py-2.5 px-3 text-center text-slate-600">{item.frequency || '—'}</td>
+                                          <td className="py-2.5 px-3 text-center text-slate-600">{item.duration || '—'}</td>
+                                          <td className="py-2.5 px-3 text-slate-600 font-bold">{item.instructions || '—'}</td>
+                                        </tr>
+                                      ))
+                                    )}
+                                  </tbody>
+                                </table>
+                              </div>
+
+                              {rx.notes && (
+                                <div className="bg-slate-50 p-3 rounded-xl text-xs text-slate-600 border border-slate-100">
+                                  <span className="font-black text-slate-800">{tr('ملاحظات الطبيب: ', 'Doctor Notes: ')}</span>
+                                  <span>{rx.notes}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
                   )}
                 </div>
               )}

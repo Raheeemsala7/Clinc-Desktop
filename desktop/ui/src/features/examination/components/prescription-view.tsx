@@ -1664,7 +1664,14 @@ export function PrescriptionView({
       <PatientPrescriptionHistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
-        patientId={patient?.id || patient?._id || (patient as any)?.patientId}
+        patientId={
+          patient?.id ||
+          patient?._id ||
+          (patient as any)?.patientId ||
+          (patient as any)?.patient?.id ||
+          (patient as any)?.patient?._id ||
+          ''
+        }
         patientName={patient?.fullName}
         onSelectDrug={addQuickDrug}
         onCopyEntireRx={handleCopyEntireRx}
@@ -2445,6 +2452,13 @@ export function PatientPrescriptionHistoryModal({
   const [prescriptions, setPrescriptions] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
+  // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
+  const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});
+
+  const toggleRxCollapse = (id: string) => {
+    setCollapsedRxIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   useEffect(() => {
     if (!isOpen || !patientId) return;
     setIsLoading(true);
@@ -2470,25 +2484,45 @@ export function PatientPrescriptionHistoryModal({
       });
   }, [isOpen, patientId]);
 
+  // ترتيب الروشتات من الأحدث إلى الأقدم (Newest First)
+  const sortedPrescriptions = useMemo(() => {
+    if (!prescriptions || !Array.isArray(prescriptions)) return [];
+    return [...prescriptions].sort((a: any, b: any) => {
+      const dateA = new Date(a.visitDate || a.createdAt || 0).getTime();
+      const dateB = new Date(b.visitDate || b.createdAt || 0).getTime();
+      return dateB - dateA;
+    });
+  }, [prescriptions]);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in-50">
       <div
-        className="bg-white rounded-3xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+        className="bg-white rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
         dir={dir}
       >
         {/* رأس النافذة */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50/90 to-white">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold">
               <History className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-black text-[#074C3A]">
-                {tr('سجل الروشتات السابقة للمريض', 'Patient Prescription History')}
-              </h3>
-              <p className="text-xs text-slate-500 font-bold">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-black text-[#074C3A]">
+                  {tr('سجل الروشتات السابقة للمريض', 'Patient Prescription History')}
+                </h3>
+                {sortedPrescriptions.length > 0 && (
+                  <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                    {tr(
+                      `${sortedPrescriptions.length} روشتات مسجلة`,
+                      `${sortedPrescriptions.length} Prescriptions`
+                    )}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 font-bold mt-0.5">
                 {tr('المريض:', 'Patient:')}{' '}
                 <strong className="text-slate-800">
                   {patientName || tr('المريض الحالي', 'Current Patient')}
@@ -2514,7 +2548,7 @@ export function PatientPrescriptionHistoryModal({
                 {tr('جاري استرجاع روشتات الزيارات السابقة...', 'Loading past visit prescriptions...')}
               </p>
             </div>
-          ) : prescriptions.length === 0 ? (
+          ) : sortedPrescriptions.length === 0 ? (
             <div className="py-16 text-center space-y-2">
               <History className="w-10 h-10 text-slate-300 mx-auto" />
               <h4 className="font-bold text-sm text-slate-700">
@@ -2528,8 +2562,13 @@ export function PatientPrescriptionHistoryModal({
               </p>
             </div>
           ) : (
-            prescriptions.map((rx, idx) => {
-              const rxDate = rx.createdAt
+            sortedPrescriptions.map((rx, idx) => {
+              const rxKey = String(rx.id || rx._id || idx);
+              const isCollapsed = Boolean(collapsedRxIds[rxKey]);
+              const rxNumber = sortedPrescriptions.length - idx;
+              const rxDate = rx.visitDate
+                ? rx.visitDate
+                : rx.createdAt
                 ? new Date(rx.createdAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US', {
                     year: 'numeric',
                     month: 'long',
@@ -2540,88 +2579,163 @@ export function PatientPrescriptionHistoryModal({
 
               return (
                 <div
-                  key={rx.id || rx._id || idx}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-slate-50 p-4 space-y-3 transition-all"
+                  key={rxKey}
+                  className="rounded-2xl border-2 border-slate-200/80 bg-white shadow-xs hover:border-[#D0E5DC] transition-all overflow-hidden"
                 >
-                  <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-200/70">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
-                      <span className="text-xs sm:text-sm font-black text-slate-800">
-                        {tr(`روشتة تاريخ: ${rxDate}`, `Prescription Date: ${rxDate}`)}
-                      </span>
-                      <span className="text-[11px] font-bold text-sky-800 bg-sky-100 px-2 py-0.5 rounded-full">
-                        {tr(
-                          `${itemsList.length} أصناف`,
-                          `${itemsList.length} ${itemsList.length === 1 ? 'item' : 'items'}`
+                  {/* رأس الروشتة القابل للطي (افتراضياً مفتوح) */}
+                  <div
+                    onClick={() => toggleRxCollapse(rxKey)}
+                    className="p-3.5 sm:p-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-slate-50/80 to-white hover:bg-slate-50 cursor-pointer select-none transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      {/* زر السهم الدوار */}
+                      <div
+                        className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+                          isCollapsed
+                            ? 'bg-slate-100 text-slate-400'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform duration-200 ${
+                            isCollapsed ? (isAr ? 'rotate-90' : '-rotate-90') : 'rotate-0'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-black text-sm text-[#074C3A]">
+                            {tr(`روشتة زيارة #${rxNumber}`, `Prescription Visit #${rxNumber}`)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-[11px] border border-emerald-200">
+                            <span>{tr('تاريخ الزيارة:', 'Visit Date:')}</span>
+                            <strong className="font-mono" dir="ltr">
+                              {rxDate}
+                            </strong>
+                          </span>
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {tr(
+                              `${itemsList.length} أصناف`,
+                              `${itemsList.length} ${itemsList.length === 1 ? 'item' : 'items'}`
+                            )}
+                          </span>
+                        </div>
+                        {rx.doctorName && (
+                          <p className="text-[11px] text-slate-500 font-bold">
+                            {tr('الطبيب المعالج:', 'Attending Doctor:')}{' '}
+                            <strong className="text-slate-700">{rx.doctorName}</strong>
+                            {rx.diagnosis && (
+                              <span className="ms-2 text-slate-600">
+                                {tr('· التشخيص:', '· Diagnosis:')}{' '}
+                                <strong className="text-[#074C3A]">{rx.diagnosis}</strong>
+                              </span>
+                            )}
+                          </p>
                         )}
-                      </span>
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onCopyEntireRx(itemsList)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-black transition-all cursor-pointer shadow-2xs active:scale-95"
-                      title={tr(
-                        'نسخ جميع أصناف هذه الروشتة إلى الروشتة الحالية',
-                        'Copy all medications from this prescription'
-                      )}
+                    <div
+                      className="flex items-center gap-2 self-end sm:self-auto"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>{tr('نسخ الروشتة بالكامل', 'Copy Entire Rx')}</span>
-                    </button>
-                  </div>
-
-                  {/* قائمة الأدوية في هذه الروشتة */}
-                  <div className="space-y-2" dir="ltr">
-                    {itemsList.map((it: any, iIdx: number) => (
-                      <div
-                        key={it.id || iIdx}
-                        className="bg-white rounded-xl p-2.5 border border-slate-200/80 flex items-center justify-between gap-3 text-left"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCopyEntireRx(itemsList);
+                          toast.success(
+                            tr(
+                              `تم نسخ ${itemsList.length} أصناف إلى الروشتة الحالية بنجاح`,
+                              `Copied ${itemsList.length} medications to current prescription`
+                            )
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-black transition-all cursor-pointer shadow-xs"
+                        title={tr(
+                          'نسخ جميع أصناف هذه الروشتة إلى الروشتة الحالية بضغطة واحدة',
+                          'Copy all medications from this prescription to current visit'
+                        )}
                       >
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-black text-sm text-slate-900">• {it.drugName}</span>
-                            {it.concentration && (
-                              <span className="text-[11px] font-mono font-bold text-sky-700 bg-sky-50 px-1.5 py-0.2 rounded border border-sky-200">
-                                {it.concentration}
-                              </span>
-                            )}
-                            {it.form && (
-                              <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                                {it.form}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs font-semibold text-slate-600 flex items-center gap-2 flex-wrap">
-                            {it.dose && <span className="text-amber-800">{it.dose}</span>}
-                            {it.frequency && <span>▪ {it.frequency}</span>}
-                            {it.duration && <span>▪ {it.duration}</span>}
-                            {it.instructions && <span className="text-rose-700" dir="rtl">({it.instructions})</span>}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectDrug(it);
-                            toast.success(
-                              tr(
-                                `تمت إضافة "${it.drugName}" إلى الروشتة الحالية`,
-                                `Added "${it.drugName}" to current prescription`
-                              )
-                            );
-                          }}
-                          className="shrink-0 p-1.5 rounded-lg border border-slate-200 hover:border-[#0B7B5E] hover:bg-[#E3F5EE] text-slate-600 hover:text-[#074C3A] transition-all cursor-pointer"
-                          title={tr(
-                            'إضافة هذا الصنف منفرداً للروشتة الحالية',
-                            'Add this medication to current prescription'
-                          )}
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{tr('نسخ الروشتة بالكامل', 'Copy Entire Rx')}</span>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* جسم الروشتة: جدول الأدوية التفاعلي المنظم (يفتح افتراضياً) */}
+                  {!isCollapsed && (
+                    <div className="p-3.5 sm:p-4.5 pt-0 space-y-3 border-t border-slate-100">
+                      <div className="overflow-x-auto rounded-xl border border-slate-100">
+                        <table className="w-full text-start text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 text-slate-600 font-black border-b border-slate-200/80">
+                              <th className="py-2.5 px-3 text-center w-10">#</th>
+                              <th className="py-2.5 px-3 text-start">{tr('اسم الدواء', 'Medication')}</th>
+                              <th className="py-2.5 px-3 text-center">{tr('النوع (Form)', 'Form')}</th>
+                              <th className="py-2.5 px-3 text-center">{tr('التركيز', 'Strength')}</th>
+                              <th className="py-2.5 px-3 text-center">{tr('الجرعة', 'Dose')}</th>
+                              <th className="py-2.5 px-3 text-center">{tr('التكرار', 'Frequency')}</th>
+                              <th className="py-2.5 px-3 text-center">{tr('المدة', 'Duration')}</th>
+                              <th className="py-2.5 px-3 text-start">{tr('التعليمات', 'Instructions')}</th>
+                              <th className="py-2.5 px-3 text-center w-24">{tr('إجراء', 'Action')}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 font-medium">
+                            {itemsList.length === 0 ? (
+                              <tr>
+                                <td colSpan={9} className="py-4 text-center text-slate-400 text-xs">
+                                  {tr('لا توجد أدوية مسجلة في هذه الروشتة', 'No medications recorded in this prescription')}
+                                </td>
+                              </tr>
+                            ) : (
+                              itemsList.map((it: any, iIdx: number) => (
+                                <tr key={it.id || iIdx} className="hover:bg-slate-50/70 transition-colors">
+                                  <td className="py-2 px-3 text-center font-bold text-slate-400 font-mono text-[11px]">{iIdx + 1}</td>
+                                  <td className="py-2 px-3 font-black text-[#074C3A] font-mono text-sm">{it.drugName}</td>
+                                  <td className="py-2 px-3 text-center text-slate-700 font-bold">{it.form || '—'}</td>
+                                  <td className="py-2 px-3 text-center font-mono font-bold text-slate-800">{it.concentration || '—'}</td>
+                                  <td className="py-2 px-3 text-center font-bold text-slate-700">{it.dose || '—'}</td>
+                                  <td className="py-2 px-3 text-center text-slate-600">{it.frequency || '—'}</td>
+                                  <td className="py-2 px-3 text-center text-slate-600">{it.duration || '—'}</td>
+                                  <td className="py-2 px-3 text-slate-600 font-bold">{it.instructions || '—'}</td>
+                                  <td className="py-2 px-3 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onSelectDrug(it);
+                                        toast.success(
+                                          tr(
+                                            `تمت إضافة "${it.drugName}" إلى الروشتة الحالية`,
+                                            `Added "${it.drugName}" to current prescription`
+                                          )
+                                        );
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E3F5EE] hover:bg-[#D0E5DC] text-[#074C3A] font-bold text-[11px] transition-all cursor-pointer shadow-2xs active:scale-95"
+                                      title={tr(
+                                        'إضافة هذا الصنف منفرداً للروشتة الحالية',
+                                        'Add this medication to current prescription'
+                                      )}
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                      <span>{tr('إضافة', 'Add')}</span>
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {rx.notes && (
+                        <div className="bg-slate-50 p-2.5 rounded-xl text-xs text-slate-600 border border-slate-100">
+                          <span className="font-bold text-slate-800">{tr('ملاحظات الطبيب: ', 'Doctor Notes: ')}</span>
+                          <span>{rx.notes}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -2629,7 +2743,14 @@ export function PatientPrescriptionHistoryModal({
         </div>
 
         {/* ذيل النافذة */}
-        <div className="p-3 sm:p-4 border-t border-slate-100 flex items-center justify-end bg-slate-50/50">
+        <div className="p-3 sm:p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
+          <span className="text-xs text-slate-500 font-bold">
+            {sortedPrescriptions.length > 0 &&
+              tr(
+                'يمكنك نسخ أي روشتة بالكامل أو إضافة أدوية معينة بضغطة واحدة',
+                'You can copy entire prescriptions or add single medications'
+              )}
+          </span>
           <button
             type="button"
             onClick={onClose}

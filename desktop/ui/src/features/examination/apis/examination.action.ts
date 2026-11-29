@@ -200,7 +200,35 @@ export async function getPatientPrescriptionHistoryAction(
   if (!token?.accessToken) return RESPONSES.unauthorized;
 
   try {
-    const res = await fetch(`${process.env.API_URL}/patients/${patientId}/prescriptions?pageSize=50`, {
+    const cleanId = String(patientId).trim();
+
+    // 1. استرجاع الروشتات أولاً من booking-summary لأنها تحتوي على التفاصيل الغنية (اسم الطبيب وتاريخ الزيارة والتشخيص والأصناف)
+    try {
+      const summaryRes = await fetch(`${process.env.API_URL}/patients/${cleanId}/booking-summary`, {
+        method: 'GET',
+        headers: {
+          ...HEADERS.JsonBody,
+          ...HEADERS.authorize(token.accessToken),
+        },
+        cache: 'no-store',
+      });
+
+      if (summaryRes.ok) {
+        const summaryData = await summaryRes.json();
+        if (summaryData.status && Array.isArray(summaryData.payload?.prescriptions) && summaryData.payload.prescriptions.length > 0) {
+          return {
+            status: true,
+            code: 200,
+            payload: summaryData.payload.prescriptions,
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('Booking summary Rx lookup fallback:', e);
+    }
+
+    // 2. المحاولة البديلة عبر مسار الروشتات المباشر
+    const res = await fetch(`${process.env.API_URL}/patients/${cleanId}/prescriptions?pageSize=100`, {
       method: 'GET',
       headers: {
         ...HEADERS.JsonBody,
