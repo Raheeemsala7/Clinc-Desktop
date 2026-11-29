@@ -2255,7 +2255,7 @@ export function PrintablePrescriptionSlip({
                     </div>
                   )}
 
-                  {/* التاريخ العربي (٢٥ / ١١ / ٢٠٢٦): على سطر التاريخ ٢٠ / / مباشرة */}
+                  {/* التاريخ العربي (٢٥ / ١١ / ٢٠٢٦): على سطر التاريخ ٢٠ / / مباشرة مضبوط بزيادة 0.75cm لليمين وخط 13.5px */}
                   {dateParts.year2Ar ? (
                     <>
                       <div
@@ -2263,9 +2263,9 @@ export function PrintablePrescriptionSlip({
                         style={{
                           position: 'absolute',
                           top: '6.00cm',
-                          left: '6.12cm',
+                          left: '6.87cm',
                         }}
-                        className="text-[11.5px] font-bold text-black leading-none whitespace-nowrap"
+                        className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
                       >
                         {dateParts.year2Ar}
                       </div>
@@ -2274,10 +2274,10 @@ export function PrintablePrescriptionSlip({
                         style={{
                           position: 'absolute',
                           top: '6.00cm',
-                          left: '6.49cm',
+                          left: '7.24cm',
                           width: '0.6cm',
                         }}
-                        className="text-[11.5px] font-bold text-black text-center leading-none whitespace-nowrap"
+                        className="text-[13.5px] font-bold text-black text-center leading-none whitespace-nowrap"
                       >
                         {dateParts.monthAr}
                       </div>
@@ -2286,10 +2286,10 @@ export function PrintablePrescriptionSlip({
                         style={{
                           position: 'absolute',
                           top: '6.00cm',
-                          left: '7.05cm',
+                          left: '7.80cm',
                           width: '0.6cm',
                         }}
-                        className="text-[11.5px] font-bold text-black text-center leading-none whitespace-nowrap"
+                        className="text-[13.5px] font-bold text-black text-center leading-none whitespace-nowrap"
                       >
                         {dateParts.dayAr}
                       </div>
@@ -2301,9 +2301,9 @@ export function PrintablePrescriptionSlip({
                         style={{
                           position: 'absolute',
                           top: '6.00cm',
-                          left: '6.2cm',
+                          left: '6.95cm',
                         }}
-                        className="text-[11.5px] font-bold text-black leading-none whitespace-nowrap"
+                        className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
                       >
                         {dateParts.fallbackAr}
                       </div>
@@ -2365,29 +2365,29 @@ export function PrintablePrescriptionSlip({
                             )}
                           </div>
 
-                          {/* السطر الثاني: الجرعة والتكرار والمدة معكوسة الترتيب بناءً على طلب الطبيب لتقرأ بالعربية: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة أسبوع */}
+                          {/* السطر الثاني: الجرعة والتكرار والمدة بالترتيب الطبي المعتمد: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة 5 أيام */}
                           <div className="pl-4 space-y-0 text-left" dir="ltr">
                             <div
                               dir="ltr"
                               className="text-[11px] font-bold flex flex-row items-center gap-1.5 flex-wrap text-black justify-start text-left"
                             >
-                              {displayDuration && (
-                                <span className="font-black whitespace-nowrap">{displayDuration}</span>
+                              {displayDose && (
+                                <span dir="rtl" className="font-black whitespace-nowrap">{displayDose}</span>
                               )}
                               {displayFrequency && (
                                 <>
-                                  {displayDuration && (
+                                  {displayDose && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
-                                  <span className="font-bold whitespace-nowrap">{displayFrequency}</span>
+                                  <span dir="rtl" className="font-bold whitespace-nowrap">{displayFrequency}</span>
                                 </>
                               )}
-                              {displayDose && (
+                              {displayDuration && (
                                 <>
-                                  {(displayDuration || displayFrequency) && (
+                                  {(displayDose || displayFrequency) && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
-                                  <span className="font-black whitespace-nowrap">{displayDose}</span>
+                                  <span dir="rtl" className="font-black whitespace-nowrap">{displayDuration}</span>
                                 </>
                               )}
                             </div>
@@ -2395,7 +2395,7 @@ export function PrintablePrescriptionSlip({
                             {/* سطر الإرشادات والتعليمات الخاصة بالدواء إن وجد أسفل الجرعة مباشرة وسهم يشير لليمين باتجاه الجملة (►) */}
                             {item.instructions && (
                               <div dir="ltr" className="text-[10.5px] font-semibold text-slate-800 text-left">
-                                <span>► {item.instructions}</span>
+                                <span dir="rtl">► {item.instructions}</span>
                               </div>
                             )}
                           </div>

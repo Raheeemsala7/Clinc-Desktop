@@ -45,6 +45,11 @@ export function useClinicRealtime() {
           reconnectionDelayMax: 5000,
         });
 
+        if (!active) {
+          socket.disconnect();
+          return;
+        }
+
         socketRef.current = socket;
 
         socket.on('connect', () => {

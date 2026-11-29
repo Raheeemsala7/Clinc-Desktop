@@ -199,14 +199,17 @@ export function ClinicChatWidget() {
       fetchMessages();
     }, 4000);
 
-    // 2. محاولة الاتصال بـ Socket.io عبر Ticket
+    // 2. محاولة الاتصال بـ Socket.io عبر Ticket مع حماية تفريغ الذاكرة
+    let active = true;
     let socket: Socket | null = null;
     const connectSocket = async () => {
       try {
         const ticketRes = await fetch('/api/realtime/ticket', { method: 'POST' });
+        if (!active) return;
         const ticketData = await ticketRes.json();
         const ticket = ticketData.payload?.ticket;
 
+        if (!active) return;
         const host = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
         const socketUrl = ticketData.socketUrl || `http://${host}:4000`;
 
@@ -217,6 +220,11 @@ export function ClinicChatWidget() {
           reconnectionAttempts: 10,
           reconnectionDelay: 2000,
         });
+
+        if (!active) {
+          socket.disconnect();
+          return;
+        }
 
         socket.on('connect', () => {
           setIsConnected(true);
@@ -285,6 +293,7 @@ export function ClinicChatWidget() {
     connectSocket();
 
     return () => {
+      active = false;
       clearInterval(pollInterval);
       if (socket) {
         socket.disconnect();

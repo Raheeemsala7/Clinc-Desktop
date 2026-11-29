@@ -65,4 +65,8 @@ const PaymentSchema = new Schema(
   { timestamps: true, toJSON: transformOptions, toObject: transformOptions },
 );
 
+// فهارس لتسريع استعلامات التقارير المالية وحركات سداد المريض
+PaymentSchema.index({ patientId: 1, createdAt: -1 });
+PaymentSchema.index({ createdAt: -1, status: 1 });
+
 export const Payment = mongoose.models.Payment || mongoose.model<IPayment>('Payment', PaymentSchema);

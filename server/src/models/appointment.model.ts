@@ -122,5 +122,11 @@ const AppointmentSchema = new Schema(
   { timestamps: true, toJSON: transformOptions, toObject: transformOptions },
 );
 
+// فهارس مركبة لتسريع استعلامات صالة الانتظار والتقارير اليومية وسجل مواعيد المريض
+AppointmentSchema.index({ clinicDate: 1, doctorId: 1, status: 1 });
+AppointmentSchema.index({ clinicDate: 1, queueOrder: 1 });
+AppointmentSchema.index({ patientId: 1, createdAt: -1 });
+AppointmentSchema.index({ clinicDate: 1, paymentStatus: 1 });
+
 export const Appointment =
   mongoose.models.Appointment || mongoose.model<IAppointment>('Appointment', AppointmentSchema);

@@ -39,4 +39,8 @@ const VisitSchema = new Schema(
   { timestamps: true, toJSON: transformOptions, toObject: transformOptions },
 );
 
+// فهارس لتسريع استرجاع كشوفات وزيارات المريض وتاريخه المرضي
+VisitSchema.index({ patientId: 1, createdAt: -1 });
+VisitSchema.index({ doctorId: 1, createdAt: -1 });
+
 export const Visit = mongoose.models.Visit || mongoose.model<IVisit>('Visit', VisitSchema);
