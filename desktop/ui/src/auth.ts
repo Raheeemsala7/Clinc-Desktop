@@ -28,10 +28,16 @@ export const authOptions: NextAuthOptions = {
     }),
   ],
   callbacks: {
-    jwt: async ({ token, user }) => {
+    jwt: async ({ token, user, trigger, session }) => {
       if (user) {
         token.accessToken = user.accessToken;
         token.user = user.user;
+      }
+      if (trigger === 'update' && session?.user) {
+        token.user = {
+          ...(token.user || {}),
+          ...session.user,
+        };
       }
       return token;
     },

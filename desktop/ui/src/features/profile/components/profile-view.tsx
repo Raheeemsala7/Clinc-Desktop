@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
   User,
@@ -24,6 +25,7 @@ import {
 } from '@/features/users/apis/users.action';
 
 export function ProfileView() {
+  const router = useRouter();
   const { isAr, dir, tr } = useAppLocale();
   const { data: session, update: updateSession } = useSession();
 
@@ -92,18 +94,33 @@ export function ProfileView() {
       });
 
       if (res.status) {
+        const updatedName = name.trim();
         toast.success(tr('تم تحديث الاسم والبيانات بنجاح ✨', 'Profile updated successfully ✨'));
-        // تحديث جلسة المستخدم في المتصفح لتحديث الترحيب في الهيدر فوراً
+
+        // 1. تحديث الاسم فوراً في الذاكرة المحلية وبث حدث فوري لتحديث الهيدر فوراً
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem('clinic:user-display-name', updatedName);
+            window.dispatchEvent(
+              new CustomEvent('clinic:user-profile-updated', {
+                detail: { name: updatedName },
+              })
+            );
+          } catch {}
+        }
+
+        // 2. تحديث جلسة NextAuth
         if (updateSession && session) {
           await updateSession({
             ...session,
             user: {
               ...session.user,
-              name: name.trim(),
+              name: updatedName,
               username: username.trim() || (session.user as any)?.username,
             },
           });
         }
+        router.refresh();
       } else {
         toast.error(res.message || tr('فشل تحديث البيانات', 'Failed to update profile'));
       }

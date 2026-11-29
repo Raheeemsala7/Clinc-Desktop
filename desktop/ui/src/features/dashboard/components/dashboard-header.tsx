@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
 import { useSession } from 'next-auth/react';
@@ -29,7 +29,32 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
   const { data: session } = useSession();
   const config = ROLE_CONFIG[role] || ROLE_CONFIG.ADMIN;
 
-  const rawName = session?.user?.name;
+  const [liveName, setLiveName] = useState<string | null>(null);
+
+  useEffect(() => {
+    // استرجاع الاسم المحدث إذا وجد في الذاكرة المحلية
+    if (typeof window !== 'undefined') {
+      const cached = localStorage.getItem('clinic:user-display-name');
+      if (cached) {
+        setLiveName(cached);
+      }
+    }
+
+    const onProfileUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ name?: string }>;
+      const newName = customEvent.detail?.name;
+      if (newName) {
+        setLiveName(newName);
+      }
+    };
+
+    window.addEventListener('clinic:user-profile-updated', onProfileUpdated);
+    return () => {
+      window.removeEventListener('clinic:user-profile-updated', onProfileUpdated);
+    };
+  }, []);
+
+  const rawName = liveName || session?.user?.name;
   let dynamicGreeting = t(config.greetingKey);
   if (rawName) {
     if (role === 'DOCTOR') {
@@ -57,12 +82,9 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
         <Link
           href="/dashboard/profile"
           className="text-xs sm:text-base font-black text-[#0B241D] hover:text-[#0B7B5E] tracking-tight truncate flex items-center gap-1.5 transition-colors group cursor-pointer"
-          title={isAr ? 'تعديل الملف الشخصي وكلمة المرور' : 'Edit profile & password'}
+          title={isAr ? 'الملف الشخصي' : 'Profile'}
         >
           <span>{dynamicGreeting}</span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 group-hover:bg-emerald-100 text-slate-500 group-hover:text-emerald-800 transition-colors hidden sm:inline-block">
-            {isAr ? 'تعديل الحساب' : 'Edit Account'}
-          </span>
         </Link>
       </div>
 

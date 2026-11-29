@@ -209,6 +209,7 @@ export function PrescriptionView({
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [showPrintGuides, setShowPrintGuides] = useState(true);
+  const [previewScale, setPreviewScale] = useState<'fit' | '100' | '80'>('fit');
   const [twoSidedPrintState, setTwoSidedPrintState] = useState<{
     isOpen: boolean;
     mode: 'full' | 'plain';
@@ -1703,6 +1704,46 @@ export function PrescriptionView({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
+                {/* مفاتيح التحكم في حجم المعاينة لضمان ظهور كامل الأدوية */}
+                <div className="flex items-center gap-1 bg-slate-200/90 p-0.5 rounded-xl border border-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewScale('fit')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      previewScale === 'fit'
+                        ? 'bg-white text-[#074C3A] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={tr('احتواء كامل الورقة في الشاشة لعرض جميع الأدوية', 'Fit sheet to screen to view all medications')}
+                  >
+                    {tr('احتواء الشاشة', 'Fit to screen')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewScale('100')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      previewScale === '100'
+                        ? 'bg-white text-[#074C3A] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={tr('الحجم الحقيقي 100% مع التمرير السلس', 'Actual size 100% with smooth scrolling')}
+                  >
+                    100%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewScale('80')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      previewScale === '80'
+                        ? 'bg-white text-[#074C3A] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={tr('تصغير 80%', 'Zoom 80%')}
+                  >
+                    80%
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setShowPrintGuides((v) => !v)}
@@ -1742,9 +1783,15 @@ export function PrescriptionView({
               </div>
             </div>
 
-            {/* منطقة عرض الورقة الفعلية مع المسطرة مع سكرول داخلي مرن وسلس */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-200/80 p-4 sm:p-6 flex flex-col items-center gap-6">
-              <div className="text-xs font-bold text-slate-700 bg-white/90 px-4 py-2 rounded-xl border border-slate-300 shadow-2xs text-center">
+            {/* منطقة عرض الورقة الفعلية مع المسطرة مع سكرول داخلي مرن وسلس ومستمر */}
+            <div
+              className="flex-1 min-h-0 overflow-y-scroll overscroll-contain bg-slate-200/90 p-4 sm:p-6 flex flex-col items-center gap-6"
+              style={{
+                scrollbarWidth: 'thin',
+                scrollbarColor: '#0B7B5E #E2E8F0',
+              }}
+            >
+              <div className="text-xs font-bold text-slate-700 bg-white/95 px-4 py-2 rounded-xl border border-slate-300 shadow-2xs text-center shrink-0">
                 {isAr ? (
                   <>
                     💡 نصيحة للتجربة العملية: اضغط <strong>&quot;طباعة الآن&quot;</strong> واطبع على{' '}
@@ -1758,7 +1805,12 @@ export function PrescriptionView({
                 )}
               </div>
 
-              <div className="shadow-2xl rounded-sm overflow-hidden border border-slate-400 bg-white">
+              <div
+                className="shadow-2xl rounded-sm border border-slate-400 bg-white transition-all duration-200 mb-20 origin-top shrink-0"
+                style={{
+                  zoom: previewScale === 'fit' ? 0.72 : previewScale === '80' ? 0.82 : 1,
+                }}
+              >
                 <PrintablePrescriptionSlip
                   examData={examData}
                   patient={patient}
@@ -2306,29 +2358,29 @@ export function PrintablePrescriptionSlip({
                             )}
                           </div>
 
-                          {/* السطر الثاني: الجرعة والتكرار والمدة أسفل اسم الدواء مباشرة من اليسار بالترتيب الدقيق: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة أسبوع */}
+                          {/* السطر الثاني: الجرعة والتكرار والمدة معكوسة الترتيب بناءً على طلب الطبيب لتقرأ بالعربية: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة أسبوع */}
                           <div className="pl-4 space-y-0 text-left" dir="ltr">
                             <div
                               dir="ltr"
                               className="text-[11px] font-bold flex flex-row items-center gap-1.5 flex-wrap text-black justify-start text-left"
                             >
-                              {displayDose && (
-                                <span className="font-black whitespace-nowrap">{displayDose}</span>
+                              {displayDuration && (
+                                <span className="font-black whitespace-nowrap">{displayDuration}</span>
                               )}
                               {displayFrequency && (
                                 <>
-                                  {displayDose && (
+                                  {displayDuration && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
                                   <span className="font-bold whitespace-nowrap">{displayFrequency}</span>
                                 </>
                               )}
-                              {displayDuration && (
+                              {displayDose && (
                                 <>
-                                  {(displayDose || displayFrequency) && (
+                                  {(displayDuration || displayFrequency) && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
-                                  <span className="font-black whitespace-nowrap">{displayDuration}</span>
+                                  <span className="font-black whitespace-nowrap">{displayDose}</span>
                                 </>
                               )}
                             </div>

@@ -153,6 +153,27 @@ export function EntExaminationForm({
   const [currentStatus, setCurrentStatus] = useState<string>(appointment?.status || 'IN_PROGRESS');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
 
+  // حجم خط استمارة الكشف الطبي مع الحفظ في localStorage
+  const [examFontScale, setExamFontScale] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('clinic:exam-font-scale');
+        if (saved) {
+          const val = parseInt(saved, 10);
+          if (val >= 80 && val <= 140) return val;
+        }
+      } catch {}
+    }
+    return 100;
+  });
+
+  const handleFontScaleChange = (scale: number) => {
+    setExamFontScale(scale);
+    try {
+      localStorage.setItem('clinic:exam-font-scale', String(scale));
+    } catch {}
+  };
+
   // استجابة فورية لتغيير تبويب الرابط (tab=prescription أو tab=exam)
   useEffect(() => {
     if (requestedTab === 'prescription') {
@@ -443,141 +464,194 @@ export function EntExaminationForm({
   };
 
   return (
-    <div dir={dir} className="space-y-6 pb-28 max-w-5xl mx-auto print:p-0 print:m-0 print:max-w-none">
+    <div dir={dir} className="space-y-6 pb-28 max-w-6xl mx-auto print:p-0 print:m-0 print:max-w-none">
       {/* ============================================================== */}
-      {/* 1. الشريط العلوي الموحّد والمبسّط (يُخفى تماماً عند الطباعة)       */}
+      {/* 1. الشريط العلوي الموحّد والمبسّط والأنيق (يُخفى تماماً عند الطباعة) */}
       {/* ============================================================== */}
-      <div className="bg-white px-4 py-2.5 sm:px-5 sm:py-2.5 rounded-2xl border border-slate-200/90 shadow-2xs print:hidden flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* جانب البداية: زر العودة + بيانات المريض + حالة الحفظ */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs"
-            title={tr('العودة لشاشة الطبيب', 'Back to Doctor Dashboard')}
-          >
-            {isAr ? (
-              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
-            ) : (
-              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
-            )}
-            <span className="hidden sm:inline">{tr('شاشة الطبيب', 'Doctor Dashboard')}</span>
-          </Link>
+      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-sm print:hidden space-y-3.5">
+        {/* الصف الأول: بيانات المريض + زر العودة + حالة الحفظ */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-3 flex-wrap">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs hover:shadow-xs cursor-pointer shrink-0"
+              title={tr('العودة لشاشة الطبيب', 'Back to Doctor Dashboard')}
+            >
+              {isAr ? (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+              ) : (
+                <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
+              )}
+              <span>{tr('شاشة الطبيب', 'Doctor Dashboard')}</span>
+            </Link>
 
-          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+            <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-sm sm:text-base font-black text-[#074C3A]">
-              {patient?.fullName || tr('مريض غير محدد', 'Unnamed Patient')}
-            </span>
-            <span className="text-xs text-slate-500 font-bold">
-              (
-              {patient?.age
-                ? tr(`${patient.age} سنة`, `${patient.age} yrs`)
-                : tr('عمر غير محدد', 'Age N/A')}
-              )
-            </span>
-            {(effectivePatient?.fileNumber || examData.fileNo) && (
-              <span className="text-[11px] font-mono font-black text-[#0B7B5E] bg-[#E3F5EE] border border-[#CBE7DB] px-2 py-0.5 rounded-full">
-                #{effectivePatient?.fileNumber || examData.fileNo}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="text-base sm:text-lg font-black text-[#074C3A]">
+                {patient?.fullName || tr('مريض غير محدد', 'Unnamed Patient')}
               </span>
-            )}
-            {lastSavedTime && (
-              <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold hidden lg:inline-block">
-                {tr(`تم الحفظ ${lastSavedTime}`, `Saved ${lastSavedTime}`)}
+              <span className="text-xs text-slate-500 font-bold">
+                (
+                {patient?.age
+                  ? tr(`${patient.age} سنة`, `${patient.age} yrs`)
+                  : tr('عمر غير محدد', 'Age N/A')}
+                )
+              </span>
+              {(effectivePatient?.fileNumber || examData.fileNo) && (
+                <span className="text-xs font-mono font-black text-[#0B7B5E] bg-[#E3F5EE] border border-[#CBE7DB] px-2.5 py-0.5 rounded-full">
+                  #{effectivePatient?.fileNumber || examData.fileNo}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* حالة الحفظ التلقائي الهادئة */}
+          <div className="flex items-center gap-2">
+            {lastSavedTime ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-3 py-1 rounded-full font-bold shadow-2xs">
+                <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
+                <span>{tr(`تم الحفظ تلقائياً (${lastSavedTime})`, `Autosaved (${lastSavedTime})`)}</span>
+              </span>
+            ) : (
+              <span className="text-xs text-slate-400 font-bold hidden sm:inline-block">
+                {tr('الحفظ التلقائي مفعّل ✓', 'Autosave active ✓')}
               </span>
             )}
           </div>
         </div>
 
-        {/* المنتصف: تبديل سلس ومرتب بين استمارة الكشف والروشتة */}
-        <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 self-center md:self-auto shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('exam')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-              activeTab === 'exam'
-                ? 'bg-white text-[#074C3A] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Stethoscope className={`w-3.5 h-3.5 ${activeTab === 'exam' ? 'text-[#0B7B5E]' : 'text-slate-400'}`} />
-            <span>{tr('1. استمارة الكشف الطبي', '1. Examination Form')}</span>
-          </button>
+        {/* الصف الثاني: التبويبات مع أداة الخط في المنتصف + أزرار العمليات مصفوفة بأريحية */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          {/* التبويبات + أداة الخط (فقط في استمارة الكشف) */}
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="inline-flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setActiveTab('exam')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  activeTab === 'exam'
+                    ? 'bg-white text-[#074C3A] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Stethoscope className={`w-4 h-4 ${activeTab === 'exam' ? 'text-[#0B7B5E]' : 'text-slate-400'}`} />
+                <span>{tr('1. استمارة الكشف الطبي', '1. Examination Form')}</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('prescription')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-              activeTab === 'prescription'
-                ? 'bg-white text-[#074C3A] shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Pill className={`w-3.5 h-3.5 ${activeTab === 'prescription' ? 'text-[#0B7B5E]' : 'text-slate-400'}`} />
-            <span>{tr('2. الروشتة (Rx)', '2. Prescription (Rx)')}</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-md font-bold ${
-              (examData.prescriptionItems?.length || 0) > 0
-                ? 'bg-[#E3F5EE] text-[#0B7B5E]'
-                : 'bg-slate-200 text-slate-600'
-            }`}>
-              {examData.prescriptionItems?.length || 0}
-            </span>
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('prescription')}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  activeTab === 'prescription'
+                    ? 'bg-white text-[#074C3A] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Pill className={`w-4 h-4 ${activeTab === 'prescription' ? 'text-[#0B7B5E]' : 'text-slate-400'}`} />
+                <span>{tr('2. الروشتة (Rx)', '2. Prescription (Rx)')}</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                  (examData.prescriptionItems?.length || 0) > 0
+                    ? 'bg-[#E3F5EE] text-[#0B7B5E] border border-[#CBE7DB]'
+                    : 'bg-slate-200 text-slate-600'
+                }`}>
+                  {examData.prescriptionItems?.length || 0}
+                </span>
+              </button>
+            </div>
 
-        {/* جانب النهاية: أزرار العمليات السريعة */}
-        <div className="flex items-center gap-1.5 flex-wrap self-end md:self-auto">
-          {(currentStatus === 'WAITING' || currentStatus === 'BOOKED') && (
+            {/* أداة التحكم في حجم الخط (تظهر حصرياً في استمارة الكشف الطبي كما طلب الطبيب) */}
+            {activeTab === 'exam' && (
+              <div
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50/90 border border-amber-200 rounded-2xl shadow-2xs animate-in fade-in duration-200"
+                title={tr('التحكم في حجم خط استمارة الكشف الطبي', 'Adjust exam form font scale')}
+              >
+                <span className="text-[11px] font-black text-amber-950 ps-0.5 hidden md:inline">
+                  {tr('حجم الخط:', 'Font Size:')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleFontScaleChange(Math.max(80, examFontScale - 10))}
+                  className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
+                  title={tr('تصغير الخط (A-)', 'Decrease Font Size (A-)')}
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFontScaleChange(100)}
+                  className="px-1.5 text-xs font-black font-mono text-amber-950 hover:text-amber-800 transition-colors cursor-pointer"
+                  title={tr('إعادة ضبط حجم الخط الافتراضي 100%', 'Reset font size to 100%')}
+                >
+                  {examFontScale}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFontScaleChange(Math.min(140, examFontScale + 10))}
+                  className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
+                  title={tr('تكبير الخط (A+)', 'Increase Font Size (A+)')}
+                >
+                  A+
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* أزرار العمليات (في صف مستقل مريح تماماً وبدون أي تكدس رأسي) */}
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
+            {(currentStatus === 'WAITING' || currentStatus === 'BOOKED') && (
+              <button
+                type="button"
+                onClick={handleAdmit}
+                disabled={isAdmitting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <LogIn className={`w-3.5 h-3.5 ${isAdmitting ? 'animate-spin' : ''}`} />
+                <span>
+                  {isAdmitting ? tr('إدخال...', 'Admitting...') : tr('إدخال للكشف 🚪', 'Admit 🚪')}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleAdmit}
-              disabled={isAdmitting}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black transition-all shadow-2xs cursor-pointer disabled:opacity-60"
+              onClick={() => handleSave(true)}
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap shadow-2xs"
+              title={tr('حفظ التعديلات (Alt+S)', 'Save changes (Alt+S)')}
             >
-              <LogIn className={`w-3.5 h-3.5 ${isAdmitting ? 'animate-spin' : ''}`} />
+              <Save className="w-3.5 h-3.5 text-slate-600" />
               <span>
-                {isAdmitting ? tr('إدخال...', 'Admitting...') : tr('إدخال للكشف 🚪', 'Admit Patient 🚪')}
+                {isSaving ? tr('جاري الحفظ...', 'Saving...') : tr('حفظ التعديلات', 'Save')}
               </span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => handleSave(true)}
-            disabled={isSaving}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
-            title={tr('حفظ التعديلات (Alt+S)', 'Save changes (Alt+S)')}
-          >
-            <Save className="w-3.5 h-3.5 text-slate-600" />
-            <span className="hidden sm:inline">
-              {isSaving ? tr('حفظ...', 'Saving...') : tr('حفظ', 'Save')}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={
+                activeTab === 'exam'
+                  ? handlePrintExam
+                  : () => setExternalRxPrintReq((prev) => ({ seq: (prev?.seq || 0) + 1, mode: 'plain' }))
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer whitespace-nowrap"
+              title={tr('طباعة (Alt+P)', 'Print (Alt+P)')}
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-500" />
+              <span>{tr('طباعة', 'Print')}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={
-              activeTab === 'exam'
-                ? handlePrintExam
-                : () => setExternalRxPrintReq((prev) => ({ seq: (prev?.seq || 0) + 1, mode: 'plain' }))
-            }
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-            title={tr('طباعة (Alt+P)', 'Print (Alt+P)')}
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-500" />
-            <span className="hidden sm:inline">{tr('طباعة', 'Print')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleFinish}
-            disabled={isFinishing || isSaving}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all shadow-xs cursor-pointer disabled:opacity-60"
-          >
-            <CheckCircle2 className={`w-3.5 h-3.5 ${isFinishing ? 'animate-spin' : ''}`} />
-            <span>{tr('إنهاء الكشف ✓', 'Finish Exam ✓')}</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleFinish}
+              disabled={isFinishing || isSaving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-black transition-all shadow-xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              title={tr('إنهاء الكشف واعتماد الروشتة وتسليم المريض للاستقبال', 'Finish examination and submit to reception')}
+            >
+              <CheckCircle2 className={`w-4 h-4 ${isFinishing ? 'animate-spin' : ''}`} />
+              <span>{tr('إنهاء الكشف ✓', 'Finish Exam ✓')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -620,13 +694,15 @@ export function EntExaminationForm({
       {/* الحالة A: استمارة الكشف الطبي (مطابقة للأصل الورقي) */}
       <div className={activeTab === 'exam' ? 'space-y-6 print:hidden' : 'hidden'}>
 
-        {/* شيت الكشف الورقي التفاعلي المطابق للصورة */}
+        {/* شيت الكشف الورقي التفاعلي المطابق للصورة مع التحكم في حجم الخط */}
         <EntPaperSheet
           examData={examData}
           patient={effectivePatient}
           doctor={doctor}
           onChange={setExamData}
           onFileNoCommit={handleFileNoCommit}
+          fontScale={examFontScale}
+          onFontScaleChange={handleFontScaleChange}
         />
 
         {/* شريط الإجراءات في أسفل استمارة الكشف */}

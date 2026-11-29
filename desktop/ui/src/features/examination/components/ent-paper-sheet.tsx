@@ -19,6 +19,8 @@ interface EntPaperSheetProps {
   onChange: (updater: (prev: EntExaminationData) => EntExaminationData) => void;
   onFileNoCommit?: (nextFileNo: string) => void;
   isPrintOnly?: boolean;
+  fontScale?: number;
+  onFontScaleChange?: (scale: number) => void;
 }
 
 /**
@@ -76,6 +78,8 @@ export function EntPaperSheet({
   onChange,
   onFileNoCommit,
   isPrintOnly = false,
+  fontScale = 100,
+  onFontScaleChange,
 }: EntPaperSheetProps) {
   // تحديث حقل مباشر
   const setField = <K extends keyof EntExaminationData>(key: K, value: EntExaminationData[K]) => {
@@ -491,13 +495,48 @@ export function EntPaperSheet({
               الروشتة الطبية (Rx)
             </span>
           </button>
+
+          {/* أزرار تكبير وتصغير حجم خط الاستمارة */}
+          {onFontScaleChange && (
+            <div className="flex flex-col items-center gap-1 pt-1.5 border-t border-slate-200 mt-1 select-none font-sans">
+              <button
+                type="button"
+                onClick={() => onFontScaleChange(Math.min(140, fontScale + 10))}
+                title="تكبير خط الاستمارة (A+)"
+                className="w-11 h-7 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-300 flex items-center justify-center font-black text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+              >
+                A+
+              </button>
+              <button
+                type="button"
+                onClick={() => onFontScaleChange(100)}
+                title="إعادة ضبط حجم الخط 100%"
+                className="text-[10px] font-black font-mono text-slate-600 hover:text-amber-800 transition-colors cursor-pointer py-0.5"
+              >
+                {fontScale}%
+              </button>
+              <button
+                type="button"
+                onClick={() => onFontScaleChange(Math.max(80, fontScale - 10))}
+                title="تصغير خط الاستمارة (A-)"
+                className="w-11 h-7 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-300 flex items-center justify-center font-black text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+              >
+                A-
+              </button>
+            </div>
+          )}
         </aside>
       )}
 
       {/* ============================================================== */}
       {/* 📄 الورقة الأولى (Sheet 1) - مطابقة تماماً للصورة الأولى         */}
       {/* ============================================================== */}
-      <div className="sheet-page-1 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full">
+      <div
+        className="sheet-page-1 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full transition-all duration-150 origin-top"
+        style={{
+          zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
+        }}
+      >
         {/* الترويسة العلوية: File NO | Name | Date */}
         <div className="border border-black grid grid-cols-12 text-[13px]">
           <div className="col-span-3 border-r border-black p-1.5 flex items-baseline gap-1">
@@ -841,7 +880,12 @@ export function EntPaperSheet({
       {/* ============================================================== */}
       {/* 📄 الورقة الثانية (Sheet 2) - مطابقة تماماً للصورة الثانية       */}
       {/* ============================================================== */}
-      <div className="sheet-page-2 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full">
+      <div
+        className="sheet-page-2 bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3 print:border-2 print:border-black print:p-4 print:shadow-none print:w-full transition-all duration-150 origin-top"
+        style={{
+          zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
+        }}
+      >
         {/* عنوان فحص الأنف (Nose) في المنتصف */}
         <div id="section-nose" className="space-y-3 scroll-mt-24 transition-all duration-300">
           <div className="text-center font-black text-[16px]">
