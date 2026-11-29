@@ -27,42 +27,43 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
       : [];
 
   return (
-    <div className="space-y-6" dir={dir}>
-      {/* رأس الصفحة + زر حجز موعد جديد */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4" dir={dir}>
+      {/* رأس الصفحة + مؤشر حالة الطبيب + زر حجز موعد جديد */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="text-start">
-          <h2 className="text-3xl font-black text-[#074C3A] tracking-tight">
-            {t('title')}
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-2xl sm:text-3xl font-black text-[#074C3A] tracking-tight">
+              {t('title')}
+            </h2>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold shadow-2xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{tDoctorStatus('available')}</span>
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {t('subtitle')}
           </p>
-
-          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#16A34A] text-white text-xs font-bold shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-white" />
-            <span>{tDoctorStatus('available')}</span>
-          </div>
         </div>
 
         {/* زر حجز موعد / تسجيل مريض */}
         <Link
           href={`/dashboard/appointments/new${doctorId && doctorId !== 'all' ? `?doctorId=${encodeURIComponent(doctorId)}` : ''}`}
-          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-bold rounded-xl shadow-md transition-all text-sm self-start sm:self-auto cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-bold rounded-xl shadow-xs hover:shadow transition-all text-xs sm:text-sm self-start sm:self-auto cursor-pointer"
         >
-          <Plus className="w-4 h-4 stroke-[3]" />
+          <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>{t('bookPatient')}</span>
         </Link>
       </div>
 
-      {/* تبويبات فلتر الأطباء للاستقبال */}
+      {/* تبويبات فلتر الأطباء للاستقبال بتصميم أنيق ومختصر بدون نصوص زائدة */}
       {doctors.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none select-none">
           <Link
             href="/dashboard"
-            className={`h-9 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`h-8.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
               !doctorId || doctorId === 'all'
                 ? 'bg-[#074C3A] text-white shadow-xs font-black'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                : 'bg-white text-slate-600 border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -71,18 +72,23 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
 
           {doctors.map((doc) => {
             const isSelected = doctorId === doc.id;
+            // إزالة الأوصاف الطويلة داخل الأقواس لتجنب تشوه الواجهة وعرضها عند التمرير (Tooltip)
+            const cleanName = doc.name.replace(/\s*\([^)]*\)/g, '').trim();
+            const specialty = doc.name.match(/\(([^)]+)\)/)?.[1] || '';
+
             return (
               <Link
                 key={doc.id}
                 href={`/dashboard?doctorId=${encodeURIComponent(doc.id)}`}
-                className={`h-9 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                title={specialty ? `${cleanName} - ${specialty}` : cleanName}
+                className={`h-8.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
                   isSelected
                     ? 'bg-[#0B7B5E] text-white shadow-xs font-black'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                    : 'bg-white text-slate-600 border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50'
                 }`}
               >
                 <Stethoscope className="w-3.5 h-3.5" />
-                <span>{doc.name}</span>
+                <span>{cleanName}</span>
               </Link>
             );
           })}

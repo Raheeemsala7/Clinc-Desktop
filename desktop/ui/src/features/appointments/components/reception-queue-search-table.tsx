@@ -12,6 +12,7 @@ import {
   UserPlus,
   FileText,
   Loader2,
+  CheckCircle2,
 } from 'lucide-react';
 import { TableAppointmentsRowActions } from './table-appointments-row-actions';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
@@ -175,119 +176,103 @@ export function ReceptionQueueSearchTable({
   }, [searchTerm, initialPatients]);
 
   return (
-    <div className="space-y-4 select-none" dir={dir}>
-      {/* 📑 تبويبات التبديل: شاشة العرض الموحدة (الكل)، صالة الانتظار، والمكتملين */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ALL')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-            activeTab === 'ALL'
-              ? 'bg-[#0B7B5E] text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          <span>{tr('شاشة عرض اليوم الكاملة (الكل)', "All Today's Queue")}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-              activeTab === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            {allList.length}
-          </span>
-        </button>
+    <div className="space-y-3.5 select-none" dir={dir}>
+      {/* 📑 شريط التحكم المتكامل: التبويبات + حقل البحث السريع + الإحصائية */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-2.5 sm:p-3 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+          {/* التبويبات بنمط Segmented Control حديث وبسيط ومريح للعين */}
+          <div className="inline-flex items-center p-1 bg-slate-100/80 rounded-xl gap-1 shrink-0 overflow-x-auto scrollbar-none">
+            <button
+              type="button"
+              onClick={() => setActiveTab('ALL')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'ALL'
+                  ? 'bg-white text-[#074C3A] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{tr('الكل', 'All')}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-bold ${
+                  activeTab === 'ALL' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                {allList.length}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('WAITING')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-            activeTab === 'WAITING'
-              ? 'bg-[#0B7B5E] text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          <span>{tr('صالة الانتظار النشطة', 'Active Waiting Room')}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-              activeTab === 'WAITING' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            {waitingList.length}
-          </span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('WAITING')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'WAITING'
+                  ? 'bg-white text-[#074C3A] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{tr('صالة الانتظار', 'Waiting Room')}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-bold ${
+                  activeTab === 'WAITING' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                {waitingList.length}
+              </span>
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('COMPLETED')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer ${
-            activeTab === 'COMPLETED'
-              ? 'bg-[#0B7B5E] text-white shadow-sm'
-              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-          }`}
-        >
-          <span>{tr('المكتملين والمغادرين', 'Completed & Departed')}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-              activeTab === 'COMPLETED' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            {completedList.length}
-          </span>
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('COMPLETED')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'COMPLETED'
+                  ? 'bg-white text-[#074C3A] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>{tr('المكتملين والمغادرين', 'Completed')}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-bold ${
+                  activeTab === 'COMPLETED' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200/70 text-slate-600'
+                }`}
+              >
+                {completedList.length}
+              </span>
+            </button>
+          </div>
 
-      {/* 🔍 شريط البحث السريع والإحصائية المحددة بـ 10 مرضى دائمًا */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* حقل البحث السريع */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder={
-              activeTab === 'WAITING'
-                ? tr(
-                    'بحث في صالة الانتظار أو المرضى المكتملين بالاسم أو الهاتف...',
-                    'Search waiting room or completed patients by name or phone...'
-                  )
-                : tr(
-                    'بحث في المرضى المكتملين والمغادرين اليوم...',
-                    "Search today's completed & departed patients..."
-                  )
-            }
-            className="w-full h-10 ps-10 pe-4 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm font-bold text-[#074C3A] placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:bg-white transition-all shadow-2xs"
-          />
-          {isSearchingExternal && (
-            <Loader2 className="w-4 h-4 text-[#0B7B5E] animate-spin absolute end-3 top-1/2 -translate-y-1/2" />
-          )}
-        </div>
+          {/* حقل البحث السريع المتجاوب وإحصائية الحالات */}
+          <div className="flex items-center gap-2 flex-1 justify-end">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={tr(
+                  'بحث بالاسم، الهاتف، أو كود الملف...',
+                  'Search name, phone, or file #...'
+                )}
+                className="w-full h-8.5 ps-8 pe-7 rounded-xl border border-slate-200/90 bg-slate-50/70 text-xs font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:bg-white transition-all shadow-2xs"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  className="w-4 h-4 text-slate-400 hover:text-slate-600 absolute end-2 top-1/2 -translate-y-1/2 text-xs flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+              {isSearchingExternal && (
+                <Loader2 className="w-3 h-3 text-[#0B7B5E] animate-spin absolute end-2 top-1/2 -translate-y-1/2" />
+              )}
+            </div>
 
-        {/* الإحصائية وشارة الحد الأقصى */}
-        <div className="flex items-center gap-2 flex-wrap text-xs font-bold text-slate-500">
-          <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-700">
-            {activeTab === 'WAITING' ? (
-              <>
-                {tr('المعروض بالانتظار:', 'Showing in waiting:')}{' '}
-                <strong className="text-[#074C3A] font-black">{visiblePatients.length}</strong>{' '}
-                {tr('(حد أقصى 10)', '(max 10)')}
-              </>
-            ) : (
-              <>
-                {tr('إجمالي المكتملين اليوم:', 'Total shown today:')}{' '}
-                <strong className="text-[#074C3A] font-black">{visiblePatients.length}</strong>
-              </>
-            )}
-          </span>
-          {activeTab === 'WAITING' && waitingList.length > 10 && (
-            <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">
-              {tr(`إجمالي الانتظار: ${waitingList.length}`, `Total waiting: ${waitingList.length}`)}
-            </span>
-          )}
-          <span className="flex items-center gap-1 text-slate-400">
-            <Calendar className="w-3.5 h-3.5" />
-            <span>{tr('اليوم', 'Today')}</span>
-          </span>
+            <div className="shrink-0 text-xs font-bold text-slate-500 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-1.5">
+              <Calendar className="w-3 h-3 text-slate-400" />
+              <span>{tr(`${visiblePatients.length} مريض`, `${visiblePatients.length} patients`)}</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -438,61 +423,65 @@ export function ReceptionQueueSearchTable({
           <div className="overflow-x-auto">
             <table className="w-full text-start border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-400 font-bold text-xs">
-                  <th className="py-4 px-6 text-start">{t.number}</th>
-                  <th className="py-4 px-6 text-start">{t.patient}</th>
-                  <th className="py-4 px-6 text-start">{t.doctor}</th>
-                  <th className="py-4 px-6 text-center">{t.appointmentType}</th>
-                  <th className="py-4 px-6 text-center">{t.status}</th>
-                  <th className="py-4 px-6 text-center">{t.waitingDuration}</th>
-                  <th className="py-4 px-6 text-center">{t.financialStatus}</th>
-                  <th className="py-4 px-6 text-end">{t.actions}</th>
+                <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 font-bold text-xs">
+                  <th className="py-3 px-4 text-start w-14">#</th>
+                  <th className="py-3 px-4 text-start">{t.patient}</th>
+                  <th className="py-3 px-4 text-start">{t.doctor}</th>
+                  <th className="py-3 px-4 text-center">{t.appointmentType}</th>
+                  <th className="py-3 px-4 text-center">{t.status}</th>
+                  <th className="py-3 px-4 text-center">{t.waitingDuration}</th>
+                  <th className="py-3 px-4 text-center">{t.financialStatus}</th>
+                  <th className="py-3 px-4 text-end">{t.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {visiblePatients.map((patient) => {
                   const queueNo = String(patient.queueNumber).padStart(2, '0');
+                  const cleanDoctor = formatDoctorName(
+                    patient.doctorName?.replace(/\s*\([^)]*\)/g, '').trim(),
+                    isAr
+                  );
 
                   return (
                     <tr
                       key={patient.id}
-                      className={`transition-all ${
-                        patient.status === 'COMPLETED'
-                          ? 'bg-slate-50/60 opacity-60 hover:opacity-95 border-s-4 border-s-slate-300'
-                          : patient.status === 'PENDING_CHECKOUT'
-                          ? 'bg-amber-50/50 hover:bg-amber-50/80 border-s-4 border-s-amber-500'
+                      className={`transition-colors ${
+                        patient.status === 'PENDING_CHECKOUT'
+                          ? 'bg-amber-50/40 hover:bg-amber-50/70 border-s-[3px] border-s-amber-400'
                           : patient.status === 'IN_PROGRESS'
-                          ? 'bg-emerald-50/30 hover:bg-emerald-50/60 border-s-4 border-s-emerald-500'
-                          : 'hover:bg-slate-50/60'
+                          ? 'bg-emerald-50/30 hover:bg-emerald-50/60 border-s-[3px] border-s-emerald-500'
+                          : patient.status === 'COMPLETED'
+                          ? 'bg-slate-50/30 hover:bg-slate-100/50 border-s-[3px] border-s-slate-200'
+                          : 'hover:bg-slate-50/70 border-s-[3px] border-s-transparent'
                       }`}
                     >
                       {/* رقم الكشف */}
-                      <td className="py-4 px-6 text-start">
-                        <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-[#E3F5EE] text-[#0B7B5E] font-black text-sm">
+                      <td className="py-3.5 px-4 text-start whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center min-w-[32px] h-7 px-2 rounded-lg bg-slate-100 text-slate-700 font-mono font-black text-xs">
                           #{queueNo}
                         </span>
                       </td>
 
                       {/* اسم المريض وبياناته */}
-                      <td className="py-4 px-6 text-start">
+                      <td className="py-3.5 px-4 text-start">
                         <div className="flex flex-col">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-[#074C3A] text-sm">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-black text-slate-900 text-sm">
                               {patient.patientName}
                             </span>
                             {(patient.fileNumber || patient.patientFileNumber) && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-emerald-100/90 text-emerald-800 text-[10px] font-mono font-black border border-emerald-300/60 shadow-2xs">
+                              <span className="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 text-[10px] font-mono font-bold border border-emerald-200/60">
                                 #{patient.fileNumber || patient.patientFileNumber}
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs text-slate-400 font-mono" dir="ltr">
+                          <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
+                            <span className="font-mono text-[11.5px]" dir="ltr">
                               {patient.patientPhone || tr('لا يوجد هاتف', 'No phone')}
                             </span>
                             {patient.patientAge && (
-                              <span className="text-[11px] text-slate-400 font-medium">
-                                {tr(`• ${patient.patientAge} سنة`, `• ${patient.patientAge} yrs`)}
+                              <span className="text-[11px] text-slate-400">
+                                • {tr(`${patient.patientAge} سنة`, `${patient.patientAge} yrs`)}
                               </span>
                             )}
                           </div>
@@ -500,19 +489,19 @@ export function ReceptionQueueSearchTable({
                       </td>
 
                       {/* الطبيب المعالج */}
-                      <td className="py-4 px-6 text-start">
+                      <td className="py-3.5 px-4 text-start whitespace-nowrap">
                         <div className="flex items-center gap-1.5 text-slate-700">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          <span className="font-bold text-xs text-[#074C3A]">
-                            {formatDoctorName(patient.doctorName, isAr)}
+                          <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-bold text-xs text-slate-800">
+                            {cleanDoctor}
                           </span>
                         </div>
                       </td>
 
                       {/* نوع الكشف ومصدر الحجز */}
-                      <td className="py-4 px-6 text-center">
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-black opacity-100 shadow-2xs bg-[#E3F5EE] text-[#0B7B5E] border border-[#D0E5DC]">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                        <div className="flex flex-col items-center gap-0.5">
+                          <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/60">
                             {patient.type === 'EXAMINATION'
                               ? t.checkup
                               : patient.type === 'CONSULTATION'
@@ -527,46 +516,46 @@ export function ReceptionQueueSearchTable({
                         </div>
                       </td>
 
-                      {/* الحالة */}
-                      <td className="py-4 px-6 text-center">
+                      {/* الحالة الطبية الحالية بتصميم منسق ومريح للعين */}
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         {patient.status === 'IN_PROGRESS' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shadow-2xs">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            {t.inCheckup}
+                            <span>{t.inCheckup}</span>
                           </span>
                         ) : patient.status === 'PENDING_CHECKOUT' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-ping" />
-                            {t.pendingCheckout}
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                            <span>{tr('بانتظار المحاسبة', 'Pending Checkout')}</span>
                           </span>
                         ) : patient.status === 'COMPLETED' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                            {tr('تم الكشف والمغادرة', 'Completed & Departed')}
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200/60">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            <span>{tr('تم الكشف والمغادرة', 'Completed')}</span>
                           </span>
                         ) : patient.status === 'WAITING' ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/70 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            {t.waiting}
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200/70">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                            <span>{t.waiting}</span>
                           </span>
                         ) : (
-                          <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                          <span className="inline-block px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
                             {patient.status}
                           </span>
                         )}
                       </td>
 
                       {/* مدة الانتظار */}
-                      <td className="py-4 px-6 text-center">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         {patient.waitingMinutes !== null ? (
-                          <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                             <Clock
                               className={`w-3.5 h-3.5 ${
                                 patient.waitingMinutes > 30 ? 'text-amber-500' : 'text-slate-400'
                               }`}
                             />
                             <span className={patient.waitingMinutes > 30 ? 'text-amber-700 font-bold' : ''}>
-                              {tr(`${patient.waitingMinutes} دقيقة`, `${patient.waitingMinutes} mins`)}
+                              {tr(`${patient.waitingMinutes} دقيقة`, `${patient.waitingMinutes} min`)}
                             </span>
                           </div>
                         ) : (
@@ -575,38 +564,22 @@ export function ReceptionQueueSearchTable({
                       </td>
 
                       {/* الموقف المالي والمتبقي */}
-                      <td className="py-4 px-6 text-center">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         {patient.isExempt ? (
-                          <div className="flex flex-col items-center">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200/60 shadow-2xs">
-                              <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
-                              <span>{t.exempt}</span>
-                            </span>
-                            <span className="text-[11px] text-slate-400 font-medium mt-0.5">
-                              {tr('0 ج.م', '0 EGP')}
-                            </span>
-                          </div>
-                        ) : patient.isFullyPaid ? (
-                          <div className="flex flex-col items-center">
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shadow-2xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              <span>{t.paidInFull}</span>
-                            </span>
-                            <span className="text-[11px] text-slate-500 font-bold mt-0.5">
-                              {patient.remainingAmount === 0
-                                ? tr('خالص', 'Settled')
-                                : tr(`${patient.remainingAmount} ج.م`, `${patient.remainingAmount} EGP`)}
-                            </span>
-                          </div>
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200/60">
+                            <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
+                            <span>{t.exempt}</span>
+                          </span>
+                        ) : patient.isFullyPaid || patient.remainingAmount === 0 ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>{t.paidInFull}</span>
+                          </span>
                         ) : patient.remainingAmount > 0 ? (
-                          <div className="flex flex-col items-center">
-                            <span className="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-                              {patient.discount > 0 ? t.partiallyPaid : t.unpaid}
-                            </span>
-                            <span className="text-[11px] text-amber-900 font-black mt-0.5">
-                              {tr(`متبقي: ${patient.remainingAmount} ج.م`, `Remaining: ${patient.remainingAmount} EGP`)}
-                            </span>
-                          </div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span>{tr(`متبقي: ${patient.remainingAmount} ج.م`, `Due: ${patient.remainingAmount} EGP`)}</span>
+                          </span>
                         ) : (
                           <span className="text-xs text-slate-400 font-bold">
                             {tr('خالص', 'Settled')}
@@ -615,7 +588,7 @@ export function ReceptionQueueSearchTable({
                       </td>
 
                       {/* إجراءات الموعد */}
-                      <td className="py-4 px-6 text-end">
+                      <td className="py-3.5 px-4 text-end whitespace-nowrap">
                         <TableAppointmentsRowActions
                           appointmentId={patient.id}
                           patientName={patient.patientName}

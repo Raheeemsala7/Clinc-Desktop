@@ -17,8 +17,10 @@ import {
   Check,
   AlertCircle,
   LogIn,
+  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSidebar } from '@/shared/components/ui/sidebar';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { EntExaminationData } from '../types/ent-examination.types';
 import { EntPaperSheet } from './ent-paper-sheet';
@@ -47,6 +49,10 @@ export function EntExaminationForm({
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams?.get('tab');
+
+  // حالة الشريط الجانبي للوحة التحكم (مفتوح أو مطوي) لضبط موضع الأيقونات العائمة
+  const { open: isSidebarOpen, isMobile } = useSidebar();
+  const sidebarExpanded = isSidebarOpen && !isMobile;
 
   // الحالة النشطة: 'exam' (شيت الكشف الطبي) أو 'prescription' (الروشتة)
   const [activeTab, setActiveTab] = useState<'exam' | 'prescription'>(
@@ -504,15 +510,30 @@ export function EntExaminationForm({
                   #{effectivePatient?.fileNumber || examData.fileNo}
                 </span>
               )}
+
+              {/* زر الانتقال لملف المريض الكامل في نافذة مستقلة */}
+              {(effectivePatient?.id || patient?.id || appointment?.patientId) && (
+                <Link
+                  href={`/dashboard/view-patients/${effectivePatient?.id || patient?.id || appointment?.patientId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-emerald-50 hover:text-[#0B7B5E] border border-slate-200 hover:border-emerald-300 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer shrink-0"
+                  title={tr('فتح الملف الطبي الكامل للمريض في نافذة مستقلة', 'Open full patient file in a new window')}
+                >
+                  <User className="w-3.5 h-3.5 text-[#0B7B5E]" />
+                  <span>{tr('ملف المريض', 'Patient File')}</span>
+                  <ExternalLink className="w-3 h-3 text-slate-400" />
+                </Link>
+              )}
             </div>
           </div>
 
-          {/* حالة الحفظ التلقائي الهادئة */}
+          {/* حالة الحفظ التلقائي الهادئة بدون إظهار الوقت */}
           <div className="flex items-center gap-2">
             {lastSavedTime ? (
               <span className="inline-flex items-center gap-1.5 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-3 py-1 rounded-full font-bold shadow-2xs">
                 <Check className="w-3.5 h-3.5 stroke-[3] text-emerald-600" />
-                <span>{tr(`تم الحفظ تلقائياً (${lastSavedTime})`, `Autosaved (${lastSavedTime})`)}</span>
+                <span>{tr('تم الحفظ تلقائياً', 'Autosaved')}</span>
               </span>
             ) : (
               <span className="text-xs text-slate-400 font-bold hidden sm:inline-block">
@@ -655,15 +676,19 @@ export function EntExaminationForm({
         </div>
       </div>
 
-      {/* 🚀 أيقونة ثابتة على حافة الشريط الجانبي للانتقال للروشتة تظهر فقط أثناء تفحص شيت الكشف */}
+      {/* 🚀 أيقونة ثابتة للانتقال للروشتة تظهر فقط أثناء تفحص شيت الكشف وتتحرك بمرونة حسب حالة الشريط الجانبي */}
       {activeTab === 'exam' && (
         <aside
           aria-label={tr('الانتقال السريع للروشتة', 'Quick jump to prescription')}
           className={`fixed ${
             isAr
-              ? 'right-3 sm:right-4 md:right-[calc(var(--sidebar-width,16rem)+1rem)]'
-              : 'left-3 sm:left-4 md:left-[calc(var(--sidebar-width,16rem)+1rem)]'
-          } top-1/2 -translate-y-1/2 z-40 print:hidden flex flex-col items-center`}
+              ? sidebarExpanded
+                ? 'right-[calc(var(--sidebar-width,16rem)+1rem)]'
+                : 'right-3 sm:right-5'
+              : sidebarExpanded
+              ? 'left-[calc(var(--sidebar-width,16rem)+1rem)]'
+              : 'left-3 sm:left-5'
+          } top-1/2 -translate-y-1/2 z-40 print:hidden flex flex-col items-center transition-all duration-200 ease-linear`}
         >
           <button
             type="button"

@@ -14,6 +14,8 @@ import { PatientMedicalHistoryCard } from './patient-medical-history-card';
 import { PatientAttachmentsCard } from './patient-attachments-card';
 import { PatientVisitsTable } from './patient-visits-table';
 import { PatientNotesCard } from './patient-notes-card';
+import { PatientPaymentsTab } from './patient-payments-tab';
+import { PatientAttachmentsTab } from './patient-attachments-tab';
 import { DeletePatientModal } from './delete-patient-modal';
 import { EditPatientModal } from './edit-patient-modal';
 
@@ -91,7 +93,13 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
       ),
     },
     { id: 'payments', label: tr('المدفوعات', 'Payments') },
-    { id: 'attachments', label: tr('المرفقات', 'Attachments') },
+    {
+      id: 'attachments',
+      label: tr(
+        `المرفقات (${details.attachments?.length || 0})`,
+        `Attachments (${details.attachments?.length || 0})`
+      ),
+    },
     { id: 'notes', label: tr('ملاحظات', 'Notes') },
   ];
 
@@ -334,38 +342,76 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
               )}
 
               {activeTab === 'overview' && (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  {tr(
-                    'عرض موجز شامل لكافة التعاملات السابقة للمريض في العيادة',
-                    'Comprehensive summary of all previous patient visits and transactions at the clinic'
-                  )}
+                <div className="p-5 space-y-4">
+                  {/* ملخص الزيارة الأخيرة */}
+                  {details.lastVisit ? (
+                    <div className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200/70 text-start space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-[#074C3A]">
+                          {tr('آخر زيارة للمريض بالعيادة', 'Latest Clinic Visit')}
+                        </span>
+                        {details.lastVisit.date && (
+                          <span className="text-xs font-mono font-bold text-slate-500">
+                            {new Date(details.lastVisit.date).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
+                        <div>
+                          <span className="text-slate-400 block">{tr('الطبيب المعالج:', 'Doctor:')}</span>
+                          <span className="font-bold text-slate-700">{details.lastVisit.doctorName || tr('طبيب العيادة', 'Clinic Doctor')}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">{tr('نوع الكشف:', 'Visit Type:')}</span>
+                          <span className="font-bold text-slate-700">{details.lastVisit.appointmentType || tr('كشف', 'Exam')}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">{tr('التشخيص المبدئي:', 'Diagnosis:')}</span>
+                          <span className="font-bold text-[#0B7B5E]">{details.lastVisit.diagnosis || tr('تم الفحص السريري', 'Clinical exam')}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* آخر الزيارات المسجلة */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-black text-slate-700">{tr('أحدث الكشوفات والزيارات', 'Recent Visits')}</h4>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('visits')}
+                        className="text-xs font-bold text-[#0B7B5E] hover:underline cursor-pointer"
+                      >
+                        {tr('عرض كل الزيارات ←', 'View all visits →')}
+                      </button>
+                    </div>
+                    <PatientVisitsTable
+                      visits={details.previousAppointments?.slice(0, 3) || []}
+                      onViewPrescription={handleOpenRxFromVisit}
+                    />
+                  </div>
                 </div>
               )}
 
               {activeTab === 'payments' && (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  {tr(
-                    `إجمالي المبالغ المسددة ${details.financialSummary.totalPaid} ج.م والمتبقي ${details.financialSummary.outstandingBalance} ج.م`,
-                    `Total paid ${details.financialSummary.totalPaid} EGP, remaining ${details.financialSummary.outstandingBalance} EGP`
-                  )}
-                </div>
+                <PatientPaymentsTab details={details} />
               )}
 
               {activeTab === 'attachments' && (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  {tr(
-                    'يمكن استعراض كافة المرفقات وصور الأشعة من القائمة الجانبية أو من تبويب المرفقات',
-                    'All attachments and imaging can be viewed from the side panel or the attachments section'
-                  )}
-                </div>
+                <PatientAttachmentsTab details={details} />
               )}
 
               {activeTab === 'notes' && (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  {tr(
-                    'انظر قسم الملاحظات أدناه لإضافة واستعراض ملاحظات الاستقبال والطبيب',
-                    'See the notes section below to add and view reception and doctor notes'
-                  )}
+                <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+                  <p className="font-bold text-slate-600">
+                    {tr('ملاحظات المريض السريرية والإدارية', 'Patient Clinical & Administrative Notes')}
+                  </p>
+                  <p>
+                    {tr(
+                      'يمكنك إضافة واستعراض كافة ملاحظات وتوجيهات الاستقبال والطبيب في قسم الملاحظات أدناه.',
+                      'You can view and add clinical and administrative notes in the dedicated notes section below.'
+                    )}
+                  </p>
                 </div>
               )}
             </div>
