@@ -805,12 +805,22 @@ function setupAutoUpdater() {
       }
     });
 
+    const alertedVersions = new Set<string>();
+
     autoUpdater.on('update-downloaded', (info) => {
+      const isManual = isManualUpdateCheck;
       isManualUpdateCheck = false;
-      appLog(`🎉 [AUTO-UPDATE] Update v${info.version} downloaded! Showing notification.`);
+      appLog(`🎉 [AUTO-UPDATE] Update v${info.version} downloaded!`);
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('app:update-downloaded', info);
       }
+
+      // إذا تم إشعار المستخدم بهذا الإصدار مسبقاً في هذه الجلسة ولم يكن الفحص يدوياً، لا نعيد إزعاجه بالنافذة
+      if (alertedVersions.has(info.version) && !isManual) {
+        return;
+      }
+      alertedVersions.add(info.version);
+
       const showDialog = (opts: Electron.MessageBoxOptions) =>
         mainWindow && !mainWindow.isDestroyed()
           ? dialog.showMessageBox(mainWindow, opts)
