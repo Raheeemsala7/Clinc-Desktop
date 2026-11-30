@@ -12,6 +12,8 @@ interface DashboardLayoutProps {
  * تخطيط لوحة التحكم الموحد - ثابت مع اختلاف المحتوى حسب دور المستخدم (Role-Based Dashboard)
  * معتمد على معمارية shadcn/ui الرسمية المتوافقة مع نمط AI-Productivity-Platform
  */
+export const dynamic = 'force-dynamic';
+
 export default async function DashboardLayout({
   children,
   admin,
@@ -19,14 +21,12 @@ export default async function DashboardLayout({
   receptionist,
 }: DashboardLayoutProps) {
   return (
-    <Suspense fallback={<div>Loading dashboard...</div>}>
-      <DashboardContent
-        admin={admin}
-        doctor={doctor}
-        receptionist={receptionist}
-      >
-        {children}
-      </DashboardContent>
-    </Suspense>
+    <DashboardContent
+      admin={admin}
+      doctor={doctor}
+      receptionist={receptionist}
+    >
+      {children}
+    </DashboardContent>
   );
 }

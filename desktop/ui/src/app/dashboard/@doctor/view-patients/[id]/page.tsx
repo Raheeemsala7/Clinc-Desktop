@@ -10,9 +10,19 @@ interface PatientPageProps {
   params: Promise<{ id: string }>;
 }
 
-export async function generateMetadata() {
+export async function generateMetadata({ params }: PatientPageProps) {
+  try {
+    const { id } = await params;
+    const details = await getPatientDetailsApi(id);
+    const pName = details?.patient?.fullName;
+    if (pName) {
+      return {
+        title: `ملف المريض: ${pName} · ميدورا (Medora)`,
+      };
+    }
+  } catch {}
   return {
-    title: 'ملف المريض | العيادة',
+    title: 'ملف المريض · ميدورا (Medora)',
   };
 }
 

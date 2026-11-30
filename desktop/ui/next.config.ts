@@ -5,13 +5,11 @@ const withNextIntl =  createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
   output: 'standalone',
-  allowedDevOrigins: ['127.0.0.1', 'localhost'],
+  allowedDevOrigins: ['127.0.0.1', 'localhost', '192.168.*'],
   /* config options here */
   experimental: {
     agentFeedback: true,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
   reactCompiler: true,
   turbopack: {
     rules: {

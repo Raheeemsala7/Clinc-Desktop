@@ -259,6 +259,14 @@ export function EntExaminationForm({
     return () => window.removeEventListener('clinic:patient-updated', onPatientUpdated);
   }, [patient?.id, (patient as any)?._id, router, tr]);
 
+  // تحديث عنوان نافذة البرنامج باسم المريض لسهولة التنقل بين النوافذ
+  useEffect(() => {
+    const pName = effectivePatient?.fullName || patient?.fullName;
+    if (pName && typeof document !== 'undefined') {
+      document.title = `كشف: ${pName} · ميدورا (Medora)`;
+    }
+  }, [effectivePatient?.fullName, patient?.fullName]);
+
   // حفظ كود المريض فوراً في ملف المريض عند تعديل حقل File NO في استمارة الكشف وبث التحديث للجميع
   const handleFileNoCommit = async (rawValue: string) => {
     const nextCode = String(rawValue || '').trim();

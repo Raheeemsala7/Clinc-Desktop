@@ -169,10 +169,13 @@ export const DoctorDashboardView = ({
   const finishExamMutation = useFinishExamAppointmentMutation();
 
   // إدخال المريض للكشف ثم فتح استمارة الفحص في نافذة مستقلة تلقائياً
-  const handleAdmitAndOpenExam = (appointmentId: string) => {
+  const handleAdmitAndOpenExam = (appointmentId: string, patientName?: string) => {
     admitMutation.mutate(appointmentId, {
       onSuccess: () => {
-        openInNewWindow(`/dashboard/examination/${appointmentId}`);
+        openInNewWindow(
+          `/dashboard/examination/${appointmentId}`,
+          patientName ? `كشف: ${patientName} · ميدورا (Medora)` : undefined
+        );
       },
     });
   };
@@ -647,7 +650,10 @@ export const DoctorDashboardView = ({
                     rel="noopener noreferrer"
                     onClick={(e) => {
                       e.preventDefault();
-                      openInNewWindow(`/dashboard/examination/${inProgressPatient.id}`);
+                      openInNewWindow(
+                        `/dashboard/examination/${inProgressPatient.id}`,
+                        `كشف: ${inProgressPatient.patientName || 'المريض'} · ميدورا (Medora)`
+                      );
                     }}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-black text-xs sm:text-sm shadow-md transition-all cursor-pointer whitespace-nowrap"
                   >
@@ -986,7 +992,10 @@ export const DoctorDashboardView = ({
                           rel="noopener noreferrer"
                           onClick={(e) => {
                             e.preventDefault();
-                            openInNewWindow(`/dashboard/examination/${patient.id}`);
+                            openInNewWindow(
+                              `/dashboard/examination/${patient.id}`,
+                              `كشف: ${patient.patientName || 'المريض'} · ميدورا (Medora)`
+                            );
                           }}
                           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-black transition-all shadow-xs cursor-pointer whitespace-nowrap"
                         >

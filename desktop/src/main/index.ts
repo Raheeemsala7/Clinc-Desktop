@@ -252,6 +252,20 @@ function buildMenu() {
       ],
     },
     {
+      label: 'تعديل',
+      submenu: [
+        { label: 'تراجع', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
+        { label: 'إعادة', accelerator: 'Shift+CmdOrCtrl+Z', role: 'redo' },
+        { type: 'separator' },
+        { label: 'قص', accelerator: 'CmdOrCtrl+X', role: 'cut' },
+        { label: 'نسخ', accelerator: 'CmdOrCtrl+C', role: 'copy' },
+        { label: 'لصق', accelerator: 'CmdOrCtrl+V', role: 'paste' },
+        { label: 'حذف', role: 'delete' },
+        { type: 'separator' },
+        { label: 'تحديد الكل', accelerator: 'CmdOrCtrl+A', role: 'selectAll' },
+      ],
+    },
+    {
       label: 'عرض وتكبير',
       submenu: [
         {
@@ -411,6 +425,31 @@ function attachWindowHelpers(win: BrowserWindow) {
   win.on('page-title-updated', (event, title) => {
     if (title && title.trim()) {
       win.setTitle(title);
+    }
+  });
+
+  // قائمة كليك يمين للحقول النصية والمدخلات لدعم القص والنسخ واللصق في كافة النوافذ
+  win.webContents.on('context-menu', (_event, params) => {
+    const { editFlags, isEditable, selectionText } = params;
+    if (isEditable) {
+      const inputMenu = Menu.buildFromTemplate([
+        { label: 'تراجع', role: 'undo', enabled: editFlags.canUndo },
+        { label: 'إعادة', role: 'redo', enabled: editFlags.canRedo },
+        { type: 'separator' },
+        { label: 'قص', role: 'cut', enabled: editFlags.canCut },
+        { label: 'نسخ', role: 'copy', enabled: editFlags.canCopy },
+        { label: 'لصق', role: 'paste', enabled: editFlags.canPaste },
+        { label: 'حذف', role: 'delete', enabled: editFlags.canDelete },
+        { type: 'separator' },
+        { label: 'تحديد الكل', role: 'selectAll', enabled: editFlags.canSelectAll },
+      ]);
+      inputMenu.popup({ window: win });
+    } else if (selectionText && selectionText.trim().length > 0) {
+      const selectMenu = Menu.buildFromTemplate([
+        { label: 'نسخ', role: 'copy', enabled: editFlags.canCopy },
+        { label: 'تحديد الكل', role: 'selectAll', enabled: editFlags.canSelectAll },
+      ]);
+      selectMenu.popup({ window: win });
     }
   });
 
@@ -589,11 +628,20 @@ ipcMain.handle('app:open-setup', async () => {
   }
 });
 
-ipcMain.handle('app:open-new-window', async (_event, urlOrPath: string, windowTitle?: string) => {
+ipcMain.handle('app:open-new-window', async (event, urlOrPath: string, windowTitle?: string) => {
+  let baseOrigin = 'http://127.0.0.1:3000';
+  try {
+    const senderUrl = event.sender.getURL();
+    if (senderUrl && (senderUrl.startsWith('http://') || senderUrl.startsWith('https://'))) {
+      const u = new URL(senderUrl);
+      baseOrigin = u.origin;
+    }
+  } catch {}
+
   const targetUrl =
     urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')
       ? urlOrPath
-      : `http://127.0.0.1:3000${urlOrPath.startsWith('/') ? '' : '/'}${urlOrPath}`;
+      : `${baseOrigin}${urlOrPath.startsWith('/') ? '' : '/'}${urlOrPath}`;
 
   const iconPath = path.resolve(__dirname, '../../resources/icon.ico');
   const childWin = new BrowserWindow({

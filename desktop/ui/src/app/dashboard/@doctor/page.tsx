@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/auth';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { DoctorDashboardView, DoctorDashboardSkeleton } from '@/features/dashboard';
 import {
@@ -99,6 +101,11 @@ async function DoctorDashboardData({ searchParams }: DoctorPageProps) {
 }
 
 export default async function DoctorPage({ searchParams }: DoctorPageProps) {
+  const session = await getServerSession(authOptions);
+  if (session?.user?.role?.toUpperCase() !== 'DOCTOR') {
+    return null;
+  }
+
   return (
     <Suspense fallback={<DoctorDashboardSkeleton />}>
       <DoctorDashboardData searchParams={searchParams} />

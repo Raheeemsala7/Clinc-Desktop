@@ -51,7 +51,7 @@ function PaperTextarea({
   React.useEffect(() => {
     if (ref.current) {
       ref.current.style.height = 'auto';
-      ref.current.style.height = `${Math.max(ref.current.scrollHeight, rows * 22 * scale)}px`;
+      ref.current.style.height = `${Math.max(ref.current.scrollHeight, rows * 24 * scale)}px`;
     }
   }, [value, rows, scale]);
 
@@ -68,8 +68,9 @@ function PaperTextarea({
         e.target.style.height = `${e.target.scrollHeight}px`;
       }}
       style={{
-        fontSize: `calc(13.5px * ${scale})`,
-        lineHeight: `calc(1.45 * 13.5px * ${scale})`,
+        fontSize: `calc(15px * ${scale})`,
+        lineHeight: `calc(1.45 * 15px * ${scale})`,
+        fontWeight: 700,
       }}
       className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
     />
@@ -1361,7 +1362,7 @@ export function EntPaperSheet({
                         value={visit.date || ''}
                         onChange={(e) => updateVisit(idx, 'date', e.target.value)}
                         placeholder="DD/MM/YYYY"
-                        className="w-24 border-b border-dotted border-black bg-transparent px-1 text-[11px] font-mono focus:outline-none"
+                        className="w-24 border-b border-dotted border-black bg-transparent px-1 text-[12px] font-mono font-bold text-black focus:outline-none"
                       />
                       {!isPrintOnly && visitsList.length > 1 && (
                         <button

@@ -1,4 +1,6 @@
 import React, { Suspense } from 'react';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/auth';
 import { ReceptionistDashboardView } from '@/features/dashboard';
 
 interface ReceptionistPageProps {
@@ -23,6 +25,12 @@ function ReceptionistDashboardSkeleton() {
 }
 
 export default async function ReceptionistPage({ searchParams }: ReceptionistPageProps) {
+  const session = await getServerSession(authOptions);
+  const rawRole = session?.user?.role?.toUpperCase();
+  if (rawRole !== 'RECEPTION' && rawRole !== 'RECEPTIONIST') {
+    return null;
+  }
+
   const params = searchParams ? await searchParams : {};
   return (
     <Suspense fallback={<ReceptionistDashboardSkeleton />}>
