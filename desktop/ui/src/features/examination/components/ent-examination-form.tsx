@@ -535,19 +535,28 @@ export function EntExaminationForm({
                 </span>
               )}
 
-              {/* زر الانتقال لملف المريض الكامل في نافذة مستقلة */}
+              {/* زر الانتقال لملف المريض الكامل في نافذة مستقلة باسم المريض ومطابقة للنافذة الرئيسية */}
               {(effectivePatient?.id || patient?.id || appointment?.patientId) && (
-                <Link
-                  href={`/dashboard/view-patients/${effectivePatient?.id || patient?.id || appointment?.patientId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const patientId = effectivePatient?.id || patient?.id || appointment?.patientId;
+                    const patientName = effectivePatient?.fullName || patient?.fullName || 'المريض';
+                    const patientUrl = `/dashboard/view-patients/${patientId}`;
+                    const windowTitle = `ملف المريض: ${patientName} · ميدورا (Medora)`;
+                    if (typeof window !== 'undefined' && (window as any).electronAPI?.openNewWindow) {
+                      (window as any).electronAPI.openNewWindow(patientUrl, windowTitle);
+                    } else {
+                      window.open(patientUrl, '_blank');
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white hover:bg-emerald-50 hover:text-[#0B7B5E] border border-slate-200 hover:border-emerald-300 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer shrink-0"
                   title={tr('فتح الملف الطبي الكامل للمريض في نافذة مستقلة', 'Open full patient file in a new window')}
                 >
                   <User className="w-3.5 h-3.5 text-[#0B7B5E]" />
                   <span>{tr('ملف المريض', 'Patient File')}</span>
                   <ExternalLink className="w-3 h-3 text-slate-400" />
-                </Link>
+                </button>
               )}
             </div>
           </div>
@@ -612,41 +621,39 @@ export function EntExaminationForm({
               </button>
             </div>
 
-            {/* أداة التحكم في حجم الخط (تظهر حصرياً في استمارة الكشف الطبي كما طلب الطبيب) */}
-            {activeTab === 'exam' && (
-              <div
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50/90 border border-amber-200 rounded-2xl shadow-2xs animate-in fade-in duration-200"
-                title={tr('التحكم في حجم خط استمارة الكشف الطبي', 'Adjust exam form font scale')}
+            {/* أداة التحكم في حجم الخط (متاحة في الكشف والروشتة لتكبير الخط العريض حسب رغبة الطبيب) */}
+            <div
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50/90 border border-amber-200 rounded-2xl shadow-2xs animate-in fade-in duration-200"
+              title={tr('التحكم في حجم خط الكشف والروشتة والطباعة', 'Adjust exam and prescription font scale')}
+            >
+              <span className="text-[11px] font-black text-amber-950 ps-0.5 hidden md:inline">
+                {tr('حجم الخط:', 'Font Size:')}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleFontScaleChange(Math.max(80, examFontScale - 10))}
+                className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
+                title={tr('تصغير الخط (A-)', 'Decrease Font Size (A-)')}
               >
-                <span className="text-[11px] font-black text-amber-950 ps-0.5 hidden md:inline">
-                  {tr('حجم الخط:', 'Font Size:')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleFontScaleChange(Math.max(80, examFontScale - 10))}
-                  className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
-                  title={tr('تصغير الخط (A-)', 'Decrease Font Size (A-)')}
-                >
-                  A-
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleFontScaleChange(100)}
-                  className="px-1.5 text-xs font-black font-mono text-amber-950 hover:text-amber-800 transition-colors cursor-pointer"
-                  title={tr('إعادة ضبط حجم الخط الافتراضي 100%', 'Reset font size to 100%')}
-                >
-                  {examFontScale}%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleFontScaleChange(Math.min(140, examFontScale + 10))}
-                  className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
-                  title={tr('تكبير الخط (A+)', 'Increase Font Size (A+)')}
-                >
-                  A+
-                </button>
-              </div>
-            )}
+                A-
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFontScaleChange(100)}
+                className="px-1.5 text-xs font-black font-mono text-amber-950 hover:text-amber-800 transition-colors cursor-pointer"
+                title={tr('إعادة ضبط حجم الخط الافتراضي 100%', 'Reset font size to 100%')}
+              >
+                {examFontScale}%
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFontScaleChange(Math.min(140, examFontScale + 10))}
+                className="w-7 h-7 rounded-xl bg-white hover:bg-amber-100 active:scale-95 text-amber-900 font-black text-xs flex items-center justify-center transition-all cursor-pointer border border-amber-300/80 shadow-2xs"
+                title={tr('تكبير الخط (A+)', 'Increase Font Size (A+)')}
+              >
+                A+
+              </button>
+            </div>
           </div>
 
           {/* أزرار العمليات (في صف مستقل مريح تماماً وبدون أي تكدس رأسي) */}
@@ -829,6 +836,7 @@ export function EntExaminationForm({
           externalPrintRequest={externalRxPrintReq}
           isSaving={isSaving}
           isFinishing={isFinishing}
+          fontScale={examFontScale}
         />
       </div>
 
@@ -893,6 +901,7 @@ export function EntExaminationForm({
             doctor={doctor}
             onChange={setExamData}
             isPrintOnly={true}
+            fontScale={examFontScale}
           />
         </div>
       )}
@@ -906,6 +915,7 @@ export function EntExaminationForm({
             doctor={doctor}
             printMode={rxPrintMode}
             pageMode={rxPrintPageMode}
+            fontScale={examFontScale}
           />
         </div>
       )}

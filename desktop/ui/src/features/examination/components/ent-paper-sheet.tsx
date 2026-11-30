@@ -23,8 +23,11 @@ interface EntPaperSheetProps {
   onFontScaleChange?: (scale: number) => void;
 }
 
+const FontScaleContext = React.createContext<number>(100);
+
 /**
  * مكون حقل كتابة متعدد الأسطر بمظهر الشيت الورقي (خط منقط سفلي مع إمكانية النزول لسطر جديد تلقائياً)
+ * يدعم الخط العريض (Bold) والتكبير الذكي حسب حجم الخط المختار من الطبيب
  */
 function PaperTextarea({
   value,
@@ -42,13 +45,15 @@ function PaperTextarea({
   readOnly?: boolean;
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  const fontScale = React.useContext(FontScaleContext) || 100;
+  const scale = fontScale / 100;
 
   React.useEffect(() => {
     if (ref.current) {
       ref.current.style.height = 'auto';
-      ref.current.style.height = `${Math.max(ref.current.scrollHeight, rows * 20)}px`;
+      ref.current.style.height = `${Math.max(ref.current.scrollHeight, rows * 22 * scale)}px`;
     }
-  }, [value, rows]);
+  }, [value, rows, scale]);
 
   return (
     <textarea
@@ -62,7 +67,11 @@ function PaperTextarea({
         e.target.style.height = 'auto';
         e.target.style.height = `${e.target.scrollHeight}px`;
       }}
-      className={`w-full border-b border-dotted border-black bg-transparent px-1 focus:outline-none resize-none leading-snug overflow-hidden print:placeholder:text-transparent ${className}`}
+      style={{
+        fontSize: `calc(13.5px * ${scale})`,
+        lineHeight: `calc(1.45 * 13.5px * ${scale})`,
+      }}
+      className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
     />
   );
 }
@@ -381,10 +390,11 @@ export function EntPaperSheet({
   };
 
   return (
-    <div
-      dir="ltr"
-      className="w-full text-black font-serif select-text space-y-8 print:space-y-0 print:p-0 print:m-0 relative"
-    >
+    <FontScaleContext.Provider value={fontScale}>
+      <div
+        dir="ltr"
+        className="w-full text-black font-serif select-text space-y-8 print:space-y-0 print:p-0 print:m-0 relative"
+      >
       {/* 🚀 شريط التنقل والاختصارات السريعة على الجانب الأيسر (طلب د. إسلام) */}
       {!isPrintOnly && (
         <aside
@@ -538,7 +548,7 @@ export function EntPaperSheet({
             : 'bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3'
         } transition-all duration-150 origin-top`}
         style={{
-          zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
+          zoom: fontScale && fontScale !== 100 ? `${fontScale}%` : undefined,
         }}
       >
         {/* الترويسة العلوية: File NO | Name | Date */}
@@ -893,7 +903,7 @@ export function EntPaperSheet({
             : 'bg-white border-2 border-black p-4 sm:p-5 rounded-none shadow-sm space-y-3'
         } transition-all duration-150 origin-top`}
         style={{
-          zoom: isPrintOnly ? undefined : (fontScale && fontScale !== 100 ? `${fontScale}%` : undefined),
+          zoom: fontScale && fontScale !== 100 ? `${fontScale}%` : undefined,
         }}
       >
         {/* عنوان فحص الأنف (Nose) في المنتصف */}
@@ -1391,6 +1401,7 @@ export function EntPaperSheet({
         </div>
       </div>
     </div>
-  );
+  </FontScaleContext.Provider>
+);
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -46,6 +46,14 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
   const [activeTab, setActiveTab] = useState<TabType>('visits');
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
+
+  // تعيين عنوان النافذة باسم المريض لضمان وضوح النافذة المنفصلة للطبيب
+  useEffect(() => {
+    const patientName = details?.patient?.fullName;
+    if (patientName && typeof document !== 'undefined') {
+      document.title = `ملف المريض: ${patientName} · ميدورا (Medora)`;
+    }
+  }, [details?.patient?.fullName]);
 
   // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
   const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});

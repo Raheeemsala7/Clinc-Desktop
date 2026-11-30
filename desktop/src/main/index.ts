@@ -12,7 +12,7 @@ export function appLog(msg: string) {
   try {
     const logPath = path.join(app.getPath('userData'), 'desktop.log');
     fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${msg}\n`, 'utf8');
-  } catch {}
+  } catch { }
   console.log(msg);
 }
 
@@ -128,7 +128,7 @@ async function bootServicesAndLoadUrl() {
     await ProcessSupervisor.ensureMongoRunning();
     await ProcessSupervisor.startServerBackend(projectRoot);
     appLog('⏳ [DESKTOP] Waiting for API Server on port 4000...');
-    const serverReady = await ProcessSupervisor.waitForPort(4000, '127.0.0.1', 25000);
+    const serverReady = await ProcessSupervisor.waitForPort(4000, '127.0.0.1', 60000);
     appLog(`📡 [DESKTOP] API Server on port 4000 ready: ${serverReady}`);
 
     if (!serverReady) {
@@ -163,6 +163,7 @@ async function bootServicesAndLoadUrl() {
               <p>${errorDesc}</p>
               <div class="actions">
                 <button class="btn-primary" onclick="location.reload()">إعادة الفحص والمحاولة</button>
+                <button class="btn-secondary" onclick="if (window.electronAPI && window.electronAPI.openSetup) { window.electronAPI.openSetup(); } else { location.reload(); }">إعدادات وضع التشغيل (الربط كجهاز فرعي)</button>
               </div>
             </div>
           </body>
@@ -380,6 +381,8 @@ function buildMenu() {
 }
 
 function attachWindowHelpers(win: BrowserWindow) {
+  const iconPath = path.resolve(__dirname, '../../resources/icon.ico');
+
   // دعم اختصارات التكبير والتصغير (Ctrl+ / Ctrl- / Ctrl+0) على أي لوحة مفاتيح (عربي/إنجليزي/أرقام)
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || (!input.control && !input.meta)) return;
@@ -404,20 +407,39 @@ function attachWindowHelpers(win: BrowserWindow) {
     }
   });
 
+  // تحديث عنوان شريط النافذة تلقائياً ليعكس اسم المريض والصفحة بدقة
+  win.on('page-title-updated', (event, title) => {
+    if (title && title.trim()) {
+      win.setTitle(title);
+    }
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
-    // النوافذ الداخلية للمنظومة (كشف، ملف مريض، روشتة) تفتح كنوافذ ديسكتوب مستقلة
-    if (url.includes('localhost:3000') || url.includes('127.0.0.1:3000') || url.startsWith('data:') || !url.startsWith('http')) {
+    // النوافذ الداخلية للمنظومة (كشف، ملف مريض، روشتة) تفتح كنوافذ ديسكتوب مستقلة بكامل الصلاحيات
+    const isInternal =
+      url.includes('localhost:3000') ||
+      url.includes('127.0.0.1:3000') ||
+      url.includes(':3000') ||
+      url.startsWith('data:') ||
+      !url.startsWith('http');
+
+    if (isInternal) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
           width: 1400,
           height: 900,
+          minWidth: 1000,
+          minHeight: 700,
           autoHideMenuBar: true,
+          icon: fs.existsSync(iconPath) ? iconPath : undefined,
+          backgroundColor: '#F8FBF9',
           webPreferences: {
             preload: path.join(__dirname, '../preload/index.js'),
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: false,
+            spellcheck: false,
           },
         },
       };
@@ -430,9 +452,12 @@ function attachWindowHelpers(win: BrowserWindow) {
     return { action: 'allow' };
   });
 
-  // تطبيق نفس الاختصارات ومعالج النوافذ على أي نافذة فرعية جديدة
+  // تطبيق نفس الاختصارات ومعالج النوافذ على أي نافذة فرعية جديدة والتركيز عليها
   win.webContents.on('did-create-window', (childWin) => {
     attachWindowHelpers(childWin);
+    childWin.webContents.on('dom-ready', () => {
+      childWin.focus();
+    });
   });
 }
 
@@ -564,7 +589,7 @@ ipcMain.handle('app:open-setup', async () => {
   }
 });
 
-ipcMain.handle('app:open-new-window', async (_event, urlOrPath: string) => {
+ipcMain.handle('app:open-new-window', async (_event, urlOrPath: string, windowTitle?: string) => {
   const targetUrl =
     urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')
       ? urlOrPath
@@ -576,7 +601,7 @@ ipcMain.handle('app:open-new-window', async (_event, urlOrPath: string) => {
     height: 900,
     minWidth: 1000,
     minHeight: 700,
-    title: 'ميدورا (Medora) · الكشف الطبي وملف المريض',
+    title: windowTitle || 'ميدورا (Medora) · الكشف الطبي وملف المريض',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#F8FBF9',
     autoHideMenuBar: true,
@@ -586,10 +611,15 @@ ipcMain.handle('app:open-new-window', async (_event, urlOrPath: string) => {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      spellcheck: false,
     },
   });
 
   attachWindowHelpers(childWin);
+  if (windowTitle) {
+    childWin.setTitle(windowTitle);
+  }
+
   await childWin.loadURL(targetUrl);
   childWin.focus();
   return true;
