@@ -52,7 +52,9 @@ export class VisitsController {
 
   clinicalSearch = asyncHandler(async (req: Request, res: Response) => {
     const query = (req.query.q as string) || (req.query.query as string) || '';
-    const results = await VisitsService.clinicalSearch(query, req.user!.id);
+    const fromDate = (req.query.fromDate as string) || '';
+    const toDate = (req.query.toDate as string) || '';
+    const results = await VisitsService.clinicalSearch(query, req.user!.id, fromDate, toDate);
     sendSuccess(res, results);
   });
 }

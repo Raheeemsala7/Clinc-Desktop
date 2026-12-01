@@ -766,6 +766,7 @@ function setupAutoUpdater() {
     autoUpdater.autoDownload = true;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.disableDifferentialDownload = true;
+    autoUpdater.allowDowngrade = false;
 
     autoUpdater.on('checking-for-update', () => {
       appLog('🔄 [AUTO-UPDATE] Checking GitHub Releases for updates...');

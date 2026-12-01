@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
   const query = req.nextUrl.searchParams.get("q")?.trim() ?? "";
+  const fromDate = req.nextUrl.searchParams.get("fromDate")?.trim() ?? "";
+  const toDate = req.nextUrl.searchParams.get("toDate")?.trim() ?? "";
 
-  if (query.length < 1) {
+  if (query.length < 1 && !fromDate && !toDate) {
     return NextResponse.json({ status: true, payload: [] });
   }
 
@@ -18,8 +20,13 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+
     const res = await fetch(
-      `${process.env.API_URL}/visits/clinical/search?q=${encodeURIComponent(query)}`,
+      `${process.env.API_URL}/visits/clinical/search?${params.toString()}`,
       {
         headers: {
           "Content-Type": "application/json",

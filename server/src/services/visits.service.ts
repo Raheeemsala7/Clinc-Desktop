@@ -329,32 +329,55 @@ export class VisitsService {
    * 🔍 البحث الطبي السريري الشامل عبر كافة استمارات الكشف والروشتات
    * يتيح للطبيب كتابة أي كلمة (مثال: x-ray, Augmentin, انحراف حاجز) والحصول على قائمة المرضى فوراً
    */
-  static async clinicalSearch(query: string, actorId: string) {
+  static async clinicalSearch(query: string, _actorId: string, fromDate?: string, toDate?: string) {
     const term = (query || '').trim();
-    if (!term || term.length < 1) {
+    const from = (fromDate || '').trim();
+    const to = (toDate || '').trim();
+
+    if (!term && !from && !to) {
       return [];
     }
 
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escaped, 'i');
+    const escaped = term ? term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+    const regex = term ? new RegExp(escaped, 'i') : null;
+
+    const dateQuery: Record<string, any> = {};
+    if (from) {
+      const d = new Date(`${from}T00:00:00.000Z`);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCDate(d.getUTCDate() - 1);
+        dateQuery.$gte = d;
+      }
+    }
+    if (to) {
+      const d = new Date(`${to}T23:59:59.999Z`);
+      if (!Number.isNaN(d.getTime())) {
+        d.setUTCDate(d.getUTCDate() + 1);
+        dateQuery.$lte = d;
+      }
+    }
+    const createdAtFilter = Object.keys(dateQuery).length > 0 ? { createdAt: dateQuery } : {};
 
     // 1. البحث في الروشتات والأدوية
-    const matchingPrescriptions = await Prescription.find({
-      $or: [
+    const rxFilter: Record<string, any> = { ...createdAtFilter };
+    if (regex) {
+      rxFilter.$or = [
         { 'items.drugName': regex },
         { 'items.instructions': regex },
         { 'items.dose': regex },
         { 'items.form': regex },
         { 'items.concentration': regex },
         { notes: regex },
-      ],
-    })
+      ];
+    }
+    const matchingPrescriptions = await Prescription.find(rxFilter)
       .sort({ createdAt: -1 })
-      .limit(100);
+      .limit(150);
 
-    // 2. البحث في استمارات وزيارات الكشف (الشكوى، التشخيص، الملاحظات، استمارة ENT)
-    const matchingVisits = await Visit.find({
-      $or: [
+    // 2. البحث في استمارات وزيارات الكشف (الشكوى، التشخيص، الفحوصات، الملاحظات، استمارة ENT)
+    const visitFilter: Record<string, any> = { ...createdAtFilter };
+    if (regex) {
+      visitFilter.$or = [
         { complaint: regex },
         { diagnosis: regex },
         { notes: regex },
@@ -363,17 +386,23 @@ export class VisitsService {
         { 'entExamination.diagnosis': regex },
         { 'entExamination.historyOfPresentIllness': regex },
         { 'entExamination.investigations': regex },
+        { 'entExamination.investigations.present.name': regex },
+        { 'entExamination.investigations.present.revealed': regex },
+        { 'entExamination.investigations.need.name': regex },
+        { 'entExamination.investigations.need.revealed': regex },
         { 'entExamination.treatmentNotes': regex },
         { 'entExamination.operationNeeded': regex },
         { 'entExamination.operativeData': regex },
         { 'entExamination.secondVisitNotes': regex },
         { 'entExamination.thirdVisitNotes': regex },
-      ],
-    })
+        { 'entExamination.visits.notes': regex },
+      ];
+    }
+    const matchingVisits = await Visit.find(visitFilter)
       .sort({ createdAt: -1 })
-      .limit(100);
+      .limit(150);
 
-    // 3. جمع كافة معرّفات المرضى المكتشفين
+    // 3. جمع كافة معرّفات المرضى والزيارات والمواعيد المكتشفين
     const patientIds = Array.from(
       new Set([
         ...matchingPrescriptions.map((p) => p.patientId),
@@ -385,10 +414,51 @@ export class VisitsService {
       return [];
     }
 
-    const patients = await Patient.find({ _id: { $in: patientIds } }).select(
-      'id fullName phone age gender fileNumber dateOfBirth allergies chronicConditions',
+    const rxVisitIds = matchingPrescriptions.map((rx) => rx.visitId).filter(Boolean);
+    const missingVisits = rxVisitIds.length
+      ? await Visit.find({ _id: { $in: rxVisitIds } }).select('id appointmentId createdAt entExamination')
+      : [];
+    const visitMap = new Map<string, any>();
+    for (const v of [...matchingVisits, ...missingVisits]) {
+      visitMap.set(v.id || v._id.toString(), v);
+    }
+
+    const appointmentIds = Array.from(
+      new Set(
+        [
+          ...matchingVisits.map((v) => v.appointmentId),
+          ...missingVisits.map((v) => v.appointmentId),
+          ...matchingPrescriptions.map((rx) => rx.appointmentId),
+        ].filter(Boolean),
+      ),
     );
+
+    const [patients, appointments] = await Promise.all([
+      Patient.find({ _id: { $in: patientIds } }).select(
+        'id fullName phone age gender fileNumber dateOfBirth allergies chronicConditions',
+      ),
+      appointmentIds.length > 0
+        ? Appointment.find({ _id: { $in: appointmentIds } }).select('id clinicDate')
+        : Promise.resolve([]),
+    ]);
+
     const patientMap = new Map<string, any>(patients.map((p) => [p.id || p._id.toString(), p]));
+    const apptDateMap = new Map<string, string>(
+      appointments.map((a: any) => [a.id || a._id.toString(), a.clinicDate || '']),
+    );
+
+    const normalizeIsoDate = (raw?: string, fallback?: Date): string => {
+      if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return raw.trim();
+      if (fallback) return new Date(fallback).toISOString().slice(0, 10);
+      return '';
+    };
+
+    const isWithinRange = (dateStr: string) => {
+      if (!dateStr) return !from && !to;
+      if (from && dateStr < from) return false;
+      if (to && dateStr > to) return false;
+      return true;
+    };
 
     const resultsMap = new Map<string, any>();
 
@@ -396,49 +466,60 @@ export class VisitsService {
       const p = patientMap.get(v.patientId);
       if (!p) continue;
 
-      const visitMatches: Array<{ category: string; field: string; text: string }> = [];
+      const ent = (v.entExamination || {}) as Record<string, any>;
+      const apptClinicDate = v.appointmentId ? apptDateMap.get(v.appointmentId) : '';
+      const visitDate = normalizeIsoDate(apptClinicDate || ent.date, v.createdAt);
 
-      if (v.diagnosis && regex.test(v.diagnosis)) {
-        visitMatches.push({ category: 'DIAGNOSIS', field: 'التشخيص الطبي', text: v.diagnosis });
-      }
-      if (v.complaint && regex.test(v.complaint)) {
-        visitMatches.push({ category: 'COMPLAINT', field: 'الشكوى الرئيسية', text: v.complaint });
-      }
-      if (v.notes && regex.test(v.notes)) {
-        visitMatches.push({ category: 'NOTES', field: 'ملاحظات الكشف', text: v.notes });
-      }
-      if (v.instructions && regex.test(v.instructions)) {
-        visitMatches.push({ category: 'INSTRUCTIONS', field: 'التعليمات', text: v.instructions });
-      }
-      if (v.entExamination) {
-        const ent = v.entExamination as Record<string, any>;
-        if (ent.historyOfPresentIllness && regex.test(ent.historyOfPresentIllness)) {
-          visitMatches.push({
-            category: 'HISTORY',
-            field: 'تاريخ المرض الحالي (History)',
-            text: ent.historyOfPresentIllness,
-          });
+      if (!isWithinRange(visitDate)) continue;
+
+      const visitMatches: Array<{ category: string; field: string; text: string; matchDate?: string }> = [];
+
+      const pushIfMatched = (
+        category: string,
+        field: string,
+        value?: string,
+        matchDate?: string,
+      ) => {
+        if (!value || typeof value !== 'string' || !value.trim()) return;
+        if (!regex || regex.test(value)) {
+          visitMatches.push({ category, field, text: value, matchDate: matchDate || visitDate });
         }
-        if (ent.investigations && regex.test(ent.investigations)) {
-          visitMatches.push({
-            category: 'INVESTIGATIONS',
-            field: 'الفحوصات والأشعة (Investigations)',
-            text: ent.investigations,
-          });
+      };
+
+      pushIfMatched('DIAGNOSIS', 'التشخيص الطبي', v.diagnosis || ent.diagnosis);
+      pushIfMatched('COMPLAINT', 'الشكوى الرئيسية', v.complaint || ent.complaint);
+      pushIfMatched('NOTES', 'ملاحظات الكشف', v.notes);
+      pushIfMatched('INSTRUCTIONS', 'التعليمات', v.instructions);
+      pushIfMatched('HISTORY', 'تاريخ المرض الحالي (History)', ent.historyOfPresentIllness);
+      pushIfMatched('TREATMENT', 'تعليمات وإرشادات العلاج', ent.treatmentNotes);
+      pushIfMatched('OPERATION', 'العملية المطلوبة', ent.operationNeeded);
+      pushIfMatched('OPERATION', 'تفاصيل التدخل الجراحي', ent.operativeData);
+
+      if (typeof ent.investigations === 'string') {
+        pushIfMatched('INVESTIGATIONS', 'الفحوصات والأشعة (Investigations)', ent.investigations);
+      } else if (ent.investigations && typeof ent.investigations === 'object') {
+        const presentList = Array.isArray(ent.investigations.present) ? ent.investigations.present : [];
+        for (const inv of presentList) {
+          const combined = [inv?.name, inv?.revealed].filter(Boolean).join(' — ');
+          pushIfMatched('INVESTIGATIONS', 'فحص حاضر (Present)', combined);
         }
-        if (ent.treatmentNotes && regex.test(ent.treatmentNotes)) {
-          visitMatches.push({
-            category: 'TREATMENT',
-            field: 'تعليمات وإرشادات العلاج',
-            text: ent.treatmentNotes,
-          });
+        const needList = Array.isArray(ent.investigations.need) ? ent.investigations.need : [];
+        for (const inv of needList) {
+          const combined = [inv?.name, inv?.revealed].filter(Boolean).join(' — ');
+          pushIfMatched('INVESTIGATIONS', 'فحص مطلوب (Need)', combined);
         }
-        if (ent.operationNeeded && regex.test(ent.operationNeeded)) {
-          visitMatches.push({
-            category: 'OPERATION',
-            field: 'العملية المطلوبة',
-            text: ent.operationNeeded,
-          });
+      }
+
+      if (Array.isArray(ent.visits)) {
+        for (const fv of ent.visits) {
+          if (fv?.notes) {
+            pushIfMatched(
+              'HISTORY',
+              fv.label ? `متابعة (${fv.label})` : 'زيارة متابعة',
+              fv.notes,
+              fv.date || visitDate,
+            );
+          }
         }
       }
 
@@ -453,7 +534,8 @@ export class VisitsService {
           fileNumber: p.fileNumber || p.id?.slice(0, 8),
           appointmentId: v.appointmentId,
           visitId: v.id || v._id,
-          visitDate: v.createdAt ? new Date(v.createdAt).toISOString().slice(0, 10) : '',
+          visitDate,
+          createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : '',
           matches: visitMatches,
         });
       }
@@ -463,26 +545,36 @@ export class VisitsService {
       const p = patientMap.get(rx.patientId);
       if (!p) continue;
 
-      const rxMatches: Array<{ category: string; field: string; text: string }> = [];
+      const linkedVisit = rx.visitId ? visitMap.get(rx.visitId) : null;
+      const apptId = rx.appointmentId || linkedVisit?.appointmentId;
+      const apptClinicDate = apptId ? apptDateMap.get(apptId) : '';
+      const rxDate = normalizeIsoDate(apptClinicDate, rx.createdAt || linkedVisit?.createdAt);
+
+      if (!isWithinRange(rxDate)) continue;
+
+      const rxMatches: Array<{ category: string; field: string; text: string; matchDate?: string }> = [];
 
       for (const item of rx.items || []) {
-        if (regex.test(item.drugName)) {
+        const summary = `${item.drugName} ${item.concentration || ''} ${item.form || ''} - ${item.dose || ''} (${item.frequency || ''})`.trim();
+        if (!regex || regex.test(item.drugName) || regex.test(item.concentration || '') || regex.test(item.form || '') || regex.test(item.dose || '')) {
           rxMatches.push({
             category: 'DRUG',
             field: 'اسم الدواء بالروشتة',
-            text: `${item.drugName} ${item.concentration || ''} ${item.form || ''} - ${item.dose || ''} (${item.frequency || ''})`,
+            text: summary,
+            matchDate: rxDate,
           });
         } else if (item.instructions && regex.test(item.instructions)) {
           rxMatches.push({
             category: 'DRUG_INSTRUCTIONS',
             field: 'إرشادات الدواء',
             text: `${item.drugName}: ${item.instructions}`,
+            matchDate: rxDate,
           });
         }
       }
 
-      if (rx.notes && regex.test(rx.notes)) {
-        rxMatches.push({ category: 'RX_NOTES', field: 'ملاحظات الروشتة', text: rx.notes });
+      if (rx.notes && (!regex || regex.test(rx.notes))) {
+        rxMatches.push({ category: 'RX_NOTES', field: 'ملاحظات الروشتة', text: rx.notes, matchDate: rxDate });
       }
 
       if (rxMatches.length > 0) {
@@ -498,15 +590,18 @@ export class VisitsService {
             patientAge: p.age,
             patientGender: p.gender,
             fileNumber: p.fileNumber || p.id?.slice(0, 8),
-            appointmentId: rx.visitId,
+            appointmentId: apptId,
             visitId: rx.visitId,
-            visitDate: rx.createdAt ? new Date(rx.createdAt).toISOString().slice(0, 10) : '',
+            visitDate: rxDate,
+            createdAt: rx.createdAt ? new Date(rx.createdAt).toISOString() : '',
             matches: rxMatches,
           });
         }
       }
     }
 
-    return Array.from(resultsMap.values());
+    return Array.from(resultsMap.values()).sort((a, b) =>
+      (b.visitDate || '').localeCompare(a.visitDate || ''),
+    );
   }
 }

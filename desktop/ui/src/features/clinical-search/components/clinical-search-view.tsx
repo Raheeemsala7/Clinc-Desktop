@@ -11,6 +11,7 @@ import {
   X,
   RefreshCw,
   FolderOpen,
+  Calendar,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 
@@ -18,6 +19,7 @@ interface ClinicalMatch {
   category: string;
   field: string;
   text: string;
+  matchDate?: string;
 }
 
 interface ClinicalSearchResult {
@@ -30,12 +32,15 @@ interface ClinicalSearchResult {
   appointmentId?: string;
   visitId?: string;
   visitDate?: string;
+  createdAt?: string;
   matches: ClinicalMatch[];
 }
 
 export function ClinicalSearchView() {
   const { isAr, dir, tr } = useAppLocale();
   const [query, setQuery] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'DRUG' | 'DIAGNOSIS' | 'INVESTIGATIONS' | 'HISTORY'>('ALL');
   const [results, setResults] = useState<ClinicalSearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -55,9 +60,16 @@ export function ClinicalSearchView() {
     tr('عملية', 'Surgery'),
   ];
 
-  const handleSearch = async (termToSearch?: string) => {
+  const handleSearch = async (
+    termToSearch?: string,
+    overrideFrom?: string,
+    overrideTo?: string
+  ) => {
     const q = (termToSearch !== undefined ? termToSearch : query).trim();
-    if (!q) {
+    const fDate = (overrideFrom !== undefined ? overrideFrom : fromDate).trim();
+    const tDate = (overrideTo !== undefined ? overrideTo : toDate).trim();
+
+    if (!q && !fDate && !tDate) {
       setResults([]);
       setHasSearched(false);
       return;
@@ -67,7 +79,12 @@ export function ClinicalSearchView() {
     setHasSearched(true);
 
     try {
-      const res = await fetch(`/api/clinical-search?q=${encodeURIComponent(q)}`);
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (fDate) params.set('fromDate', fDate);
+      if (tDate) params.set('toDate', tDate);
+
+      const res = await fetch(`/api/clinical-search?${params.toString()}`);
       const data = await res.json();
       if (data && data.status && Array.isArray(data.payload)) {
         setResults(data.payload);
@@ -79,6 +96,42 @@ export function ClinicalSearchView() {
       setResults([]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | 'all') => {
+    const now = new Date();
+    const toIso = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    let nextFrom = '';
+    let nextTo = '';
+    if (preset === 'today') {
+      nextFrom = toIso(now);
+      nextTo = toIso(now);
+    } else if (preset === 'week') {
+      const prev = new Date(now);
+      prev.setDate(now.getDate() - 6);
+      nextFrom = toIso(prev);
+      nextTo = toIso(now);
+    } else if (preset === 'month') {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      nextFrom = toIso(firstDay);
+      nextTo = toIso(now);
+    }
+
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+
+    if (query.trim() || nextFrom || nextTo) {
+      handleSearch(query, nextFrom, nextTo);
+    } else {
+      setResults([]);
+      setHasSearched(false);
     }
   };
 
@@ -185,7 +238,7 @@ export function ClinicalSearchView() {
 
           <button
             type="submit"
-            disabled={isLoading || !query.trim()}
+            disabled={isLoading || (!query.trim() && !fromDate && !toDate)}
             className="absolute end-2.5 h-10 px-5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 disabled:opacity-50 text-white font-black text-xs shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
           >
             {isLoading ? (
@@ -196,6 +249,83 @@ export function ClinicalSearchView() {
             <span>{tr('بحث فوري', 'Search')}</span>
           </button>
         </form>
+
+        {/* البحث بالمدة الزمنية (من يوم كذا إلى يوم كذا) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-black text-[#074C3A] flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-[#0B7B5E]" />
+              <span>{tr('البحث بالمدة:', 'Date Range:')}</span>
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500">
+                {tr('من يوم:', 'From:')}
+              </label>
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#0B7B5E] focus:bg-white"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs font-bold text-slate-500">
+                {tr('إلى يوم:', 'To:')}
+              </label>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#0B7B5E] focus:bg-white"
+              />
+            </div>
+
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                onClick={() => handleSearch()}
+                className="h-9 px-3.5 rounded-xl bg-[#E3F5EE] hover:bg-[#D0E5DC] text-[#074C3A] text-xs font-black transition-all cursor-pointer"
+              >
+                {tr('تطبيق المدة', 'Apply Range')}
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => applyDatePreset('today')}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#E3F5EE] hover:text-[#0B7B5E] text-slate-700 transition-colors cursor-pointer"
+            >
+              {tr('اليوم', 'Today')}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyDatePreset('week')}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#E3F5EE] hover:text-[#0B7B5E] text-slate-700 transition-colors cursor-pointer"
+            >
+              {tr('آخر 7 أيام', 'Last 7 Days')}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyDatePreset('month')}
+              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#E3F5EE] hover:text-[#0B7B5E] text-slate-700 transition-colors cursor-pointer"
+            >
+              {tr('هذا الشهر', 'This Month')}
+            </button>
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                onClick={() => applyDatePreset('all')}
+                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer"
+              >
+                {tr('كل التواريخ ✕', 'Clear Dates ✕')}
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* الكلمات والوسوم المقترحة السريعة */}
         <div className="flex items-center gap-2 flex-wrap pt-1">
@@ -327,7 +457,15 @@ export function ClinicalSearchView() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredResults.map((item, idx) => (
+          {filteredResults.map((item, idx) => {
+            const patientDates = Array.from(
+              new Set(
+                filteredResults
+                  .filter((r) => r.patientId === item.patientId && r.visitDate)
+                  .map((r) => r.visitDate as string)
+              )
+            );
+            return (
             <div
               key={`${item.patientId}_${item.visitId || idx}`}
               className="bg-white rounded-3xl p-5 border-2 border-slate-100 hover:border-[#D0E5DC] shadow-xs hover:shadow-md transition-all space-y-4"
@@ -339,7 +477,7 @@ export function ClinicalSearchView() {
                     <User className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-black text-base text-[#074C3A]">
                         {item.patientName}
                       </h3>
@@ -348,8 +486,22 @@ export function ClinicalSearchView() {
                           ({item.patientAge} {tr('سنة', 'yrs')})
                         </span>
                       )}
+                      {item.visitDate && (
+                        <span className="inline-flex items-center gap-1 text-xs font-mono font-black bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-0.5 rounded-lg">
+                          <Calendar className="w-3.5 h-3.5 text-amber-700" />
+                          <span>{item.visitDate}</span>
+                        </span>
+                      )}
+                      {patientDates.length > 1 && (
+                        <span className="text-[11px] font-bold bg-emerald-50 text-[#0B7B5E] border border-emerald-200 px-2 py-0.5 rounded-lg">
+                          {tr(
+                            `وردت في ${patientDates.length} تواريخ`,
+                            `Matched on ${patientDates.length} dates`
+                          )}
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-slate-500 font-bold mt-0.5 flex-wrap">
+                    <div className="flex items-center gap-3 text-xs text-slate-500 font-bold mt-1 flex-wrap">
                       <span>
                         {tr('الهاتف:', 'Phone:')}{' '}
                         <strong className="font-mono text-slate-700">{item.patientPhone || '—'}</strong>
@@ -360,8 +512,8 @@ export function ClinicalSearchView() {
                       </span>
                       {item.visitDate && (
                         <span>
-                          {tr('تاريخ الزيارة:', 'Visit Date:')}{' '}
-                          <strong className="font-mono text-slate-700">{item.visitDate}</strong>
+                          {tr('تاريخ الكتابة / الزيارة:', 'Written on:')}{' '}
+                          <strong className="font-mono text-[#074C3A]">{item.visitDate}</strong>
                         </span>
                       )}
                     </div>
@@ -420,10 +572,16 @@ export function ClinicalSearchView() {
                       key={mIdx}
                       className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs space-y-1"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="font-black text-[#0B7B5E] bg-[#E3F5EE] px-2 py-0.5 rounded-lg text-[11px]">
                           {m.field}
                         </span>
+                        {(m.matchDate || item.visitDate) && (
+                          <span className="inline-flex items-center gap-1 font-mono font-bold text-[11px] text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                            <Calendar className="w-3 h-3 text-[#0B7B5E]" />
+                            <span>{m.matchDate || item.visitDate}</span>
+                          </span>
+                        )}
                       </div>
                       <p className="text-slate-800 font-bold leading-relaxed pt-0.5">
                         {highlightText(m.text, query)}
@@ -433,7 +591,8 @@ export function ClinicalSearchView() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
