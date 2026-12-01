@@ -31,6 +31,7 @@ import {
 } from '../apis/examination.action';
 import { admitAppointmentAction } from '@/features/appointments/apis/appointment.action';
 import { updatePatientAction } from '@/features/patient/apis/patient.action';
+import { setActiveHeaderPatient } from '@/shared/utils/active-patient-header';
 
 interface EntExaminationFormProps {
   appointment: any;
@@ -259,13 +260,25 @@ export function EntExaminationForm({
     return () => window.removeEventListener('clinic:patient-updated', onPatientUpdated);
   }, [patient?.id, (patient as any)?._id, router, tr]);
 
-  // تحديث عنوان نافذة البرنامج باسم المريض لسهولة التنقل بين النوافذ
+  // تحديث عنوان نافذة البرنامج والـ Header العلوي باسم المريض لسهولة التنقل بين النوافذ
   useEffect(() => {
     const pName = effectivePatient?.fullName || patient?.fullName;
+    const pId = effectivePatient?.id || patient?.id || appointment?.patientId;
+    const fNo = effectivePatient?.fileNumber || examData.fileNo;
     if (pName && typeof document !== 'undefined') {
-      document.title = `كشف: ${pName} · ميدورا (Medora)`;
+      document.title = `${activeTab === 'prescription' ? 'روشتة' : 'كشف'}: ${pName} · ميدورا (Medora)`;
     }
-  }, [effectivePatient?.fullName, patient?.fullName]);
+    if (pName) {
+      setActiveHeaderPatient({
+        name: pName,
+        id: pId,
+        fileNumber: fNo || undefined,
+      });
+    }
+    return () => {
+      setActiveHeaderPatient(null);
+    };
+  }, [effectivePatient?.fullName, patient?.fullName, effectivePatient?.id, patient?.id, appointment?.patientId, effectivePatient?.fileNumber, examData.fileNo, activeTab]);
 
   // حفظ كود المريض فوراً في ملف المريض عند تعديل حقل File NO في استمارة الكشف وبث التحديث للجميع
   const handleFileNoCommit = async (rawValue: string) => {
@@ -721,11 +734,11 @@ export function EntExaminationForm({
         </div>
       </div>
 
-      {/* 🚀 أيقونة ثابتة للانتقال للروشتة تظهر فقط أثناء تفحص شيت الكشف وتتحرك بمرونة حسب حالة الشريط الجانبي */}
+      {/* 🚀 أيقونة ثابتة للانتقال للروشتة تظهر فقط في الشاشات الكبيرة جداً حتى لا تغطي ورقة الكشف */}
       {activeTab === 'exam' && (
         <aside
           aria-label={tr('الانتقال السريع للروشتة', 'Quick jump to prescription')}
-          className={`fixed ${
+          className={`hidden 2xl:flex fixed ${
             isAr
               ? sidebarExpanded
                 ? 'right-[calc(var(--sidebar-width,16rem)+1rem)]'
@@ -733,7 +746,7 @@ export function EntExaminationForm({
               : sidebarExpanded
               ? 'left-[calc(var(--sidebar-width,16rem)+1rem)]'
               : 'left-3 sm:left-5'
-          } top-1/2 -translate-y-1/2 z-40 print:hidden flex flex-col items-center transition-all duration-200 ease-linear`}
+          } top-1/2 -translate-y-1/2 z-40 print:hidden flex-col items-center transition-all duration-200 ease-linear`}
         >
           <button
             type="button"
@@ -771,6 +784,7 @@ export function EntExaminationForm({
           doctor={doctor}
           onChange={setExamData}
           onFileNoCommit={handleFileNoCommit}
+          onGoToPrescription={handleProceedToPrescription}
           fontScale={examFontScale}
           onFontScaleChange={handleFontScaleChange}
         />

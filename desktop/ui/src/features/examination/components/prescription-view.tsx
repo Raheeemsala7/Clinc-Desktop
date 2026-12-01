@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Pill,
   Printer,
@@ -221,6 +221,14 @@ export function PrescriptionView({
     () => splitPrescriptionPages(items, examData.treatmentNotes).length > 1,
     [items, examData.treatmentNotes]
   );
+
+  const treatmentNotesRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = treatmentNotesRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(el.scrollHeight, 84)}px`;
+  }, [examData.treatmentNotes]);
 
   const handleSmartPrintClick = (mode: 'full' | 'plain') => {
     if (hasBackPage) {
@@ -878,7 +886,7 @@ export function PrescriptionView({
             'اكتب التشخيص الطبي للحالة هنا (مثال: Acute Tonsillitis / Allergic Rhinitis / Sinusitis)...',
             'Enter clinical diagnosis (e.g. Acute Tonsillitis / Allergic Rhinitis / Sinusitis)...'
           )}
-          className="flex-1 bg-slate-50/80 hover:bg-slate-50 px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold text-[#074C3A] placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:bg-white focus:ring-1 focus:ring-[#0B7B5E] transition-all"
+          className="flex-1 bg-slate-50/80 hover:bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200 text-sm sm:text-[15px] font-bold text-black placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:bg-white focus:ring-1 focus:ring-[#0B7B5E] transition-all"
         />
       </div>
 
@@ -1136,7 +1144,7 @@ export function PrescriptionView({
                         'اسم الدواء (Augmentin, Otrivin...)*',
                         'Drug Name (Augmentin, Otrivin...)*'
                       )}
-                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white font-bold text-xs text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:ring-1 focus:ring-[#0B7B5E]"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-bold text-sm text-black placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:ring-1 focus:ring-[#0B7B5E]"
                     />
 
                     {/* قائمة الاقتراحات المنسدلة لاسم الدواء */}
@@ -1212,7 +1220,7 @@ export function PrescriptionView({
                         setActiveFormRowId(item.id);
                       }}
                       placeholder={tr('الشكل (Tablet...)', 'Form (Tablet...)')}
-                      className="w-full h-9 ps-3 pe-7 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                      className="w-full h-10 ps-3 pe-7 rounded-xl border border-slate-200 bg-white text-sm font-bold text-black focus:outline-none focus:border-[#0B7B5E]"
                     />
                     <button
                       type="button"
@@ -1270,7 +1278,7 @@ export function PrescriptionView({
                       value={item.concentration || ''}
                       onChange={(e) => updateItem(item.id, 'concentration', e.target.value)}
                       placeholder={tr('التركيز (500mg)', 'Strength (500mg)')}
-                      className="w-full h-9 px-2.5 rounded-xl border border-slate-200 bg-white font-mono text-xs font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-sans focus:outline-none focus:border-[#0B7B5E]"
+                      className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white font-mono text-sm font-bold text-black placeholder:text-slate-400 placeholder:font-sans focus:outline-none focus:border-[#0B7B5E]"
                     />
                   </div>
 
@@ -1286,7 +1294,7 @@ export function PrescriptionView({
                         'اكتب اختصار الجرعة مثل 1/3/5/-30 أو 1/1/7/* (على الريق) أو 1/1/10/~ (قبل النوم) واضغط Enter',
                         'Type a dose shortcut like 1/3/5/-30, 1/1/7/* (fasting), or 1/1/10/~ (bedtime) and press Enter'
                       )}
-                      className="w-full h-9 ps-3 pe-2 rounded-xl border border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 focus:bg-white font-mono text-xs font-bold text-[#074C3A] placeholder:text-emerald-700/60 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0B7B5E] transition-all"
+                      className="w-full h-10 ps-3 pe-2 rounded-xl border border-emerald-300 bg-emerald-50/50 hover:bg-emerald-50 focus:bg-white font-mono text-sm font-bold text-[#074C3A] placeholder:text-emerald-700/60 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-[#0B7B5E] transition-all"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -1381,7 +1389,7 @@ export function PrescriptionView({
                         value={item.dose}
                         onChange={(e) => updateItem(item.id, 'dose', e.target.value)}
                         placeholder={tr('قرص واحد، 5 سم...', '1 tablet, 5 ml...')}
-                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-sm text-black focus:outline-none focus:border-[#0B7B5E]"
                       />
                     </div>
 
@@ -1400,7 +1408,7 @@ export function PrescriptionView({
                           }
                         }}
                         placeholder={tr('3 مرات في اليوم...', '3 times daily...')}
-                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-sm text-black focus:outline-none focus:border-[#0B7B5E]"
                       />
                     </div>
 
@@ -1419,7 +1427,7 @@ export function PrescriptionView({
                           }
                         }}
                         placeholder={tr('لمدة 5 أيام...', 'For 5 days...')}
-                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-sm text-black focus:outline-none focus:border-[#0B7B5E]"
                       />
                     </div>
 
@@ -1432,7 +1440,7 @@ export function PrescriptionView({
                         value={item.instructions || ''}
                         onChange={(e) => updateItem(item.id, 'instructions', e.target.value)}
                         placeholder={tr('قبل الأكل بنصف ساعة...', '30 mins before meals...')}
-                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-bold text-sm text-black focus:outline-none focus:border-[#0B7B5E]"
                       />
                     </div>
                   </div>
@@ -1448,16 +1456,19 @@ export function PrescriptionView({
             {tr('ملاحظات وإرشادات عامة للمريض (Treatment Notes):', 'General Patient Notes & Instructions:')}
           </label>
           <textarea
+            ref={treatmentNotesRef}
             rows={3}
             value={examData.treatmentNotes || ''}
-            onChange={(e) =>
-              onChange((prev) => ({ ...prev, treatmentNotes: e.target.value }))
-            }
+            onChange={(e) => {
+              onChange((prev) => ({ ...prev, treatmentNotes: e.target.value }));
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.max(e.target.scrollHeight, 84)}px`;
+            }}
             placeholder={tr(
               'تعليمات إضافية مثل: الراحة التامة، شرب سوائل دافئة، تجنب المأكولات الحارة...',
               'Additional instructions e.g. complete rest, warm fluids, avoid spicy foods...'
             )}
-            className="w-full p-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-xs font-bold leading-relaxed focus:outline-none focus:border-[#0B7B5E] focus:bg-white"
+            className="w-full p-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-sm sm:text-[15px] font-bold text-black placeholder:font-normal leading-relaxed focus:outline-none focus:border-[#0B7B5E] focus:bg-white resize-none overflow-hidden"
           />
         </div>
       </div>

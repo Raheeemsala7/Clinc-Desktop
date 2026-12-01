@@ -45,6 +45,7 @@ export const DOCTOR_NAV_ITEMS: DashboardNavItem[] = [
   { id: 'weeklyHours', title: 'أوقات العمل الأسبوعية', href: '/dashboard/schedule', icon: Clock },
   { id: 'patients', title: 'المرضى', href: '/dashboard/view-patients', icon: Users },
   { id: 'profile', title: 'الملف الشخصي والحساب', href: '/dashboard/profile', icon: UserCog },
+  { id: 'newBooking', title: 'حجز جديد', href: '/dashboard/new-booking', icon: CalendarPlus },
 ];
 
 export const RECEPTIONIST_NAV_ITEMS: DashboardNavItem[] = [

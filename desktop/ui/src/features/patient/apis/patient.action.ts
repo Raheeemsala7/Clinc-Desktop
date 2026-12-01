@@ -14,9 +14,12 @@ export async function createNewPatientAction({
   age,
   chronicConditions,
   gender,
+  maritalStatus,
+  fileNumber,
   phone,
   dateOfBirth,
   address,
+  occupation,
 }: PatientPayload): Promise<ApiResponse<Patient>> {
   const token = await getNextAuthToken();
 
@@ -31,7 +34,18 @@ export async function createNewPatientAction({
         ...HEADERS.JsonBody,
         ...HEADERS.authorize(token.accessToken),
       },
-      body: JSON.stringify({ fullName, age, chronicConditions, gender, phone, dateOfBirth, address }),
+      body: JSON.stringify({
+        fullName,
+        age,
+        chronicConditions,
+        gender,
+        maritalStatus,
+        fileNumber,
+        phone,
+        dateOfBirth,
+        address,
+        occupation,
+      }),
     });
 
     const data: ApiResponse<Patient> = await res.json();
@@ -46,6 +60,8 @@ export async function createNewPatientAction({
 
     revalidateTag('patients', 'max');
     revalidatePath('/dashboard/patients');
+    revalidatePath('/dashboard/view-patients');
+    revalidatePath('/dashboard/all-patients');
 
     return data;
   } catch (err) {

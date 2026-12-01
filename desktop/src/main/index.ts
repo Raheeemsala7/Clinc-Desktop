@@ -636,7 +636,7 @@ ipcMain.handle('app:open-new-window', async (event, urlOrPath: string, windowTit
       const u = new URL(senderUrl);
       baseOrigin = u.origin;
     }
-  } catch {}
+  } catch { }
 
   const targetUrl =
     urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')

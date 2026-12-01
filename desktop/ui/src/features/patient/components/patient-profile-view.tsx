@@ -19,6 +19,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { setActiveHeaderPatient } from '@/shared/utils/active-patient-header';
 import { PrintablePrescriptionSlip } from '@/features/examination/components/prescription-view';
 import { PatientDetails, Patient } from '../types/patient';
 import { PatientHeroBanner } from './patient-hero-banner';
@@ -47,13 +48,23 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
 
-  // تعيين عنوان النافذة باسم المريض لضمان وضوح النافذة المنفصلة للطبيب
+  // تعيين عنوان النافذة والـ Header العلوي باسم المريض لضمان وضوح النافذة المنفصلة للطبيب
   useEffect(() => {
     const patientName = details?.patient?.fullName;
     if (patientName && typeof document !== 'undefined') {
       document.title = `ملف المريض: ${patientName} · ميدورا (Medora)`;
     }
-  }, [details?.patient?.fullName]);
+    if (patientName) {
+      setActiveHeaderPatient({
+        name: patientName,
+        id: details.patient.id,
+        fileNumber: details.patient.fileNumber || undefined,
+      });
+    }
+    return () => {
+      setActiveHeaderPatient(null);
+    };
+  }, [details?.patient?.fullName, details?.patient?.id, details?.patient?.fileNumber]);
 
   // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
   const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});

@@ -26,6 +26,7 @@ export async function revalidateAppointmentsCache() {
     revalidatePath('/dashboard', 'page');
     revalidatePath('/dashboard/appointments', 'page');
     revalidatePath('/dashboard/calendar', 'page');
+    revalidatePath('/dashboard/new-booking', 'page');
   } catch {}
 }
 

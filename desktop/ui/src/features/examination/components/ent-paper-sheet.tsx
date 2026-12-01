@@ -18,6 +18,7 @@ interface EntPaperSheetProps {
   doctor?: any;
   onChange: (updater: (prev: EntExaminationData) => EntExaminationData) => void;
   onFileNoCommit?: (nextFileNo: string) => void;
+  onGoToPrescription?: () => void;
   isPrintOnly?: boolean;
   fontScale?: number;
   onFontScaleChange?: (scale: number) => void;
@@ -26,8 +27,8 @@ interface EntPaperSheetProps {
 const FontScaleContext = React.createContext<number>(100);
 
 /**
- * مكون حقل كتابة متعدد الأسطر بمظهر الشيت الورقي (خط منقط سفلي مع إمكانية النزول لسطر جديد تلقائياً)
- * يدعم الخط العريض (Bold) والتكبير الذكي حسب حجم الخط المختار من الطبيب
+ * مكون حقل كتابة متعدد الأسطر بمظهر الشيت الورقي (خط منقط سفلي مع تمدد تلقائي كامل بدون اسكرول)
+ * يدعم الخط العريض الواضح (Bold) والتكبير الذكي حسب حجم الخط المختار من الطبيب
  */
 function PaperTextarea({
   value,
@@ -36,6 +37,7 @@ function PaperTextarea({
   placeholder = '',
   rows = 1,
   readOnly = false,
+  baseFontSize = 16,
 }: {
   value?: string;
   onChange?: (val: string) => void;
@@ -43,17 +45,33 @@ function PaperTextarea({
   placeholder?: string;
   rows?: number;
   readOnly?: boolean;
+  baseFontSize?: number;
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null);
   const fontScale = React.useContext(FontScaleContext) || 100;
   const scale = fontScale / 100;
 
+  const syncHeight = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
+    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+  }, [rows, baseFontSize, scale]);
+
+  React.useLayoutEffect(() => {
+    syncHeight();
+  }, [value, syncHeight]);
+
   React.useEffect(() => {
-    if (ref.current) {
-      ref.current.style.height = 'auto';
-      ref.current.style.height = `${Math.max(ref.current.scrollHeight, rows * 24 * scale)}px`;
-    }
-  }, [value, rows, scale]);
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      syncHeight();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncHeight]);
 
   return (
     <textarea
@@ -65,14 +83,15 @@ function PaperTextarea({
       onChange={(e) => {
         onChange?.(e.target.value);
         e.target.style.height = 'auto';
-        e.target.style.height = `${e.target.scrollHeight}px`;
+        const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
+        e.target.style.height = `${Math.max(e.target.scrollHeight, minHeight)}px`;
       }}
       style={{
-        fontSize: `calc(15px * ${scale})`,
-        lineHeight: `calc(1.45 * 15px * ${scale})`,
+        fontSize: `calc(${baseFontSize}px * ${scale})`,
+        lineHeight: 1.5,
         fontWeight: 700,
       }}
-      className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
+      className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
     />
   );
 }
@@ -87,6 +106,7 @@ export function EntPaperSheet({
   doctor,
   onChange,
   onFileNoCommit,
+  onGoToPrescription,
   isPrintOnly = false,
   fontScale = 100,
   onFontScaleChange,
@@ -394,15 +414,19 @@ export function EntPaperSheet({
     <FontScaleContext.Provider value={fontScale}>
       <div
         dir="ltr"
-        className="w-full text-black font-serif select-text space-y-8 print:space-y-0 print:p-0 print:m-0 relative"
+        className={
+          isPrintOnly
+            ? 'w-full text-black font-serif select-text space-y-0 p-0 m-0 relative'
+            : 'w-full text-black font-serif select-text flex flex-col md:flex-row items-start gap-2 print:block print:space-y-0 print:p-0 print:m-0 relative'
+        }
       >
-      {/* 🚀 شريط التنقل والاختصارات السريعة على الجانب الأيسر (طلب د. إسلام) */}
+      {/* 🚀 شريط التنقل والاختصارات السريعة - مصغر ومتجاوب بدون تغطية ورقة الكشف في أي شاشة */}
       {!isPrintOnly && (
         <aside
           aria-label="اختصارات الانتقال السريع"
-          className="fixed left-3 top-1/2 -translate-y-1/2 z-40 print:hidden flex flex-col items-center gap-1.5 p-2 bg-white/95 backdrop-blur-md border border-slate-300 rounded-2xl shadow-xl transition-all"
+          className="sticky top-[62px] md:top-20 z-30 print:hidden shrink-0 w-full md:w-9 flex flex-row md:flex-col flex-wrap items-center justify-center gap-1 p-1 md:py-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-md transition-all"
         >
-          <div className="text-[10px] font-black text-slate-500 uppercase tracking-wider pb-1 border-b border-slate-200 px-1 text-center select-none font-sans">
+          <div className="text-[8px] font-black text-slate-400 uppercase tracking-wider px-1 md:pb-1 md:border-b border-slate-200 text-center select-none font-sans">
             JUMP
           </div>
 
@@ -411,11 +435,10 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-history', 'textarea')}
             title="History of present illness (اضغط H أو Alt+H)"
-            className="group relative w-11 h-11 rounded-xl bg-sky-50 hover:bg-sky-600 hover:text-white text-sky-800 border border-sky-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-600 hover:text-white text-sky-800 border border-sky-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">H</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">History</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+            <span>H</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
               History of present illness (H)
             </span>
           </button>
@@ -425,12 +448,11 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-examination', 'input, textarea')}
             title="Examination (اضغط E أو Alt+E)"
-            className="group relative w-11 h-11 rounded-xl bg-emerald-50 hover:bg-[#0B7B5E] hover:text-white text-[#0B7B5E] border border-emerald-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-emerald-50 hover:bg-[#0B7B5E] hover:text-white text-[#0B7B5E] border border-emerald-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">E</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">Exam</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Examination : (E)
+            <span>E</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              Examination (E)
             </span>
           </button>
 
@@ -439,12 +461,11 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-nose', 'input, textarea')}
             title="Nose Examination (اضغط N أو Alt+N)"
-            className="group relative w-11 h-11 rounded-xl bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-800 border border-orange-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-800 border border-orange-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">N</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">Nose</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Nose : (N)
+            <span>N</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              Nose (N)
             </span>
           </button>
 
@@ -453,12 +474,11 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-larynx', 'input, textarea')}
             title="Larynx & Head & Neck (اضغط L أو Alt+L)"
-            className="group relative w-11 h-11 rounded-xl bg-teal-50 hover:bg-teal-600 hover:text-white text-teal-800 border border-teal-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-teal-50 hover:bg-teal-600 hover:text-white text-teal-800 border border-teal-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">L</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">Larynx</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Larynx & Head & Neck : (L)
+            <span>L</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              Larynx &amp; Head &amp; Neck (L)
             </span>
           </button>
 
@@ -467,12 +487,11 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-diagnosis', 'textarea, input')}
             title="Diagnosis (اضغط D أو Alt+D)"
-            className="group relative w-11 h-11 rounded-xl bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-800 border border-purple-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-800 border border-purple-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">D</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">Diag</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Diagnosis : (D)
+            <span>D</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              Diagnosis (D)
             </span>
           </button>
 
@@ -481,12 +500,11 @@ export function EntPaperSheet({
             type="button"
             onClick={() => jumpToSection('section-visits', 'textarea, input')}
             title="Visits History (اضغط V أو Alt+V)"
-            className="group relative w-11 h-11 rounded-xl bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border border-amber-300 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-xs active:scale-95"
+            className="group relative w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border border-amber-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
           >
-            <span className="text-sm leading-none font-black">V</span>
-            <span className="text-[8px] font-bold leading-none opacity-80 group-hover:opacity-100">Visits</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Visits History : (V)
+            <span>V</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              Visits History (V)
             </span>
           </button>
 
@@ -494,27 +512,30 @@ export function EntPaperSheet({
           <button
             type="button"
             onClick={() => {
-              const rxBtn = document.querySelector('[aria-label="الانتقال السريع للروشتة"] button') as HTMLButtonElement;
-              if (rxBtn) rxBtn.click();
+              if (onGoToPrescription) {
+                onGoToPrescription();
+              } else {
+                const rxBtn = document.querySelector('[aria-label="الانتقال السريع للروشتة"] button') as HTMLButtonElement;
+                if (rxBtn) rxBtn.click();
+              }
             }}
             title="الروشتة الطبية (اضغط Alt+R)"
-            className="group relative w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-400 flex flex-col items-center justify-center font-black font-sans transition-all cursor-pointer shadow-md active:scale-95 mt-1"
+            className="group relative w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-400 flex items-center justify-center font-black text-[10px] font-sans transition-all cursor-pointer shadow-xs active:scale-95 md:mt-0.5"
           >
-            <span className="text-xs leading-none font-black">Rx</span>
-            <span className="text-[7px] font-bold leading-none opacity-90">روشتة</span>
-            <span className="absolute left-full ml-2.5 px-2.5 py-1.5 bg-slate-900 text-white text-[11px] font-bold rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              الروشتة الطبية (Rx)
+            <span>Rx</span>
+            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
+              الروشتة الطبية (Alt+R)
             </span>
           </button>
 
           {/* أزرار تكبير وتصغير حجم خط الاستمارة */}
           {onFontScaleChange && (
-            <div className="flex flex-col items-center gap-1 pt-1.5 border-t border-slate-200 mt-1 select-none font-sans">
+            <div className="flex flex-row md:flex-col items-center gap-1 md:pt-1 md:border-t border-slate-200 md:mt-0.5 pl-1 md:pl-0 border-l md:border-l-0 select-none font-sans">
               <button
                 type="button"
                 onClick={() => onFontScaleChange(Math.min(140, fontScale + 10))}
                 title="تكبير خط الاستمارة (A+)"
-                className="w-11 h-7 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-300 flex items-center justify-center font-black text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+                className="w-7 h-6 rounded-md bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-200 flex items-center justify-center font-black text-[10px] transition-all cursor-pointer active:scale-95"
               >
                 A+
               </button>
@@ -522,7 +543,7 @@ export function EntPaperSheet({
                 type="button"
                 onClick={() => onFontScaleChange(100)}
                 title="إعادة ضبط حجم الخط 100%"
-                className="text-[10px] font-black font-mono text-slate-600 hover:text-amber-800 transition-colors cursor-pointer py-0.5"
+                className="text-[9px] font-black font-mono text-slate-600 hover:text-amber-800 transition-colors cursor-pointer px-0.5"
               >
                 {fontScale}%
               </button>
@@ -530,7 +551,7 @@ export function EntPaperSheet({
                 type="button"
                 onClick={() => onFontScaleChange(Math.max(80, fontScale - 10))}
                 title="تصغير خط الاستمارة (A-)"
-                className="w-11 h-7 rounded-lg bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-300 flex items-center justify-center font-black text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+                className="w-7 h-6 rounded-md bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-200 flex items-center justify-center font-black text-[10px] transition-all cursor-pointer active:scale-95"
               >
                 A-
               </button>
@@ -538,6 +559,8 @@ export function EntPaperSheet({
           )}
         </aside>
       )}
+
+      <div className="flex-1 min-w-0 w-full space-y-8 print:space-y-0">
 
       {/* ============================================================== */}
       {/* 📄 الورقة الأولى (Sheet 1) - مطابقة تماماً للصورة الأولى         */}
@@ -568,7 +591,7 @@ export function EntPaperSheet({
                 }
               }}
               title="تعديل كود المريض (يحفظ في ملف المريض ويتحدث لحظياً)"
-              className="w-full bg-transparent border-none p-0 text-[13px] font-mono font-bold focus:outline-none"
+              className="w-full bg-transparent border-none p-0 text-[15px] font-mono font-bold text-black focus:outline-none"
             />
           </div>
           <div className="col-span-6 border-r border-black p-1.5 flex items-baseline gap-1.5">
@@ -583,7 +606,7 @@ export function EntPaperSheet({
               type="text"
               value={examData.date || ''}
               onChange={(e) => setField('date', e.target.value)}
-              className="w-full bg-transparent border-none p-0 text-[13px] font-bold focus:outline-none"
+              className="w-full bg-transparent border-none p-0 text-[15px] font-bold text-black focus:outline-none"
             />
           </div>
         </div>
@@ -662,26 +685,24 @@ export function EntPaperSheet({
         {/* Complaint (الشكوى الرئيسية) */}
         <div id="section-complaint" className="space-y-1 pt-1 scroll-mt-24 transition-all duration-300">
           <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Complaint:</span>
-          <textarea
-            rows={isPrintOnly ? (examData.complaint ? 2 : 1) : 2}
+          <PaperTextarea
+            rows={isPrintOnly ? (examData.complaint ? 1 : 1) : 2}
             value={examData.complaint || ''}
             readOnly={isPrintOnly}
-            onChange={(e) => setField('complaint', e.target.value)}
-            placeholder={isPrintOnly ? '' : "اكتب شكوى المريض الرئيسية..."}
-            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none print:placeholder:text-transparent"
+            onChange={(val) => setField('complaint', val)}
+            placeholder="اكتب شكوى المريض الرئيسية..."
           />
         </div>
 
         {/* History of present illness (تاريخ المرض الحالي) */}
         <div id="section-history" className="space-y-1 scroll-mt-24 transition-all duration-300">
           <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">History of present illness:</span>
-          <textarea
-            rows={isPrintOnly ? (examData.historyOfPresentIllness ? 3 : 2) : 5}
+          <PaperTextarea
+            rows={isPrintOnly ? (examData.historyOfPresentIllness ? 2 : 2) : 4}
             value={examData.historyOfPresentIllness || ''}
             readOnly={isPrintOnly}
-            onChange={(e) => setField('historyOfPresentIllness', e.target.value)}
-            placeholder={isPrintOnly ? '' : "تفاصيل الشكوى الحالية وتطور الأعراض..."}
-            className="w-full border-b border-dotted border-black bg-transparent px-1 text-[12px] leading-6 focus:outline-none resize-none print:placeholder:text-transparent"
+            onChange={(val) => setField('historyOfPresentIllness', val)}
+            placeholder="تفاصيل الشكوى الحالية وتطور الأعراض..."
           />
         </div>
 
@@ -752,9 +773,10 @@ export function EntPaperSheet({
                   <span className="font-bold shrink-0 text-[10px] sm:text-[11px]">- {it.label}:</span>
                   <PaperTextarea
                     rows={1}
+                    baseFontSize={14.5}
                     value={(examData.ear.rt as any)?.[it.id] || ''}
                     onChange={(val) => updateEar('rt', it.id, val)}
-                    className="py-0.5 text-[11px]"
+                    className="py-0.5"
                   />
                 </div>
               ))}
@@ -798,9 +820,10 @@ export function EntPaperSheet({
                   <span className="font-bold shrink-0 text-[10px] sm:text-[11px]">- {it.label}:</span>
                   <PaperTextarea
                     rows={1}
+                    baseFontSize={14.5}
                     value={(examData.ear.lt as any)?.[it.id] || ''}
                     onChange={(val) => updateEar('lt', it.id, val)}
-                    className="py-0.5 text-[11px]"
+                    className="py-0.5"
                   />
                 </div>
               ))}
@@ -1362,7 +1385,7 @@ export function EntPaperSheet({
                         value={visit.date || ''}
                         onChange={(e) => updateVisit(idx, 'date', e.target.value)}
                         placeholder="DD/MM/YYYY"
-                        className="w-24 border-b border-dotted border-black bg-transparent px-1 text-[12px] font-mono font-bold text-black focus:outline-none"
+                        className="w-28 border-b border-dotted border-black bg-transparent px-1 text-[13.5px] font-mono font-bold text-black focus:outline-none"
                       />
                       {!isPrintOnly && visitsList.length > 1 && (
                         <button
@@ -1400,6 +1423,7 @@ export function EntPaperSheet({
             <span className="font-black underline">{doctor?.name || 'د. إسلام عبدالله كريمة'}</span>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </FontScaleContext.Provider>
