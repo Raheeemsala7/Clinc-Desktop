@@ -51,24 +51,24 @@ export default async function DashboardContent({
   }
 
   console.log(role);
-  
+
 
   const renderRoleContent = () => {
     switch (role) {
       case "DOCTOR":
-        return doctor 
+        return doctor
 
       case "RECEPTIONIST":
-        return receptionist 
+        return receptionist
 
       case "ADMIN":
-        return admin 
+        return admin
     }
   };
 
   return (
     <DashboardLayoutClient role={role}>
-      { renderRoleContent() }
+      {renderRoleContent()}
     </DashboardLayoutClient>
   );
 }
