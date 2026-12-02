@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Clock } from 'lucide-react';
 import { MonthDayItem, WeekAppointmentItem } from '../types/calendar';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
-import { formatDoctorName, getAppointmentTypeLabel } from '../constants/booking.constant';
+import { formatDoctorName, getAppointmentTypeColorClasses, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 interface CalendarMonthGridViewProps {
   days: MonthDayItem[];
@@ -148,13 +148,8 @@ export function CalendarMonthGridView({
                     <div className="space-y-1 flex-1 overflow-hidden">
                       {dayAppts.slice(0, 2).map((appt) => {
                         const isCompleted = appt.status === 'COMPLETED';
-                        const isWaiting = appt.status === 'WAITING';
-
-                        const pillColor = isCompleted
-                          ? 'bg-[#DCFCE7] border-[#86EFAC] text-emerald-950'
-                          : isWaiting
-                          ? 'bg-[#FEF08A] border-[#FDE047] text-amber-950'
-                          : 'bg-[#DBEAFE] border-[#BFDBFE] text-[#0B241D]';
+                        const typeColors = getAppointmentTypeColorClasses(appt.type);
+                        const pillColor = `${typeColors.card}${isCompleted ? ' opacity-75' : ''}`;
 
                         return (
                           <div

@@ -38,6 +38,51 @@ export function getAppointmentTypeLabel(type: string | undefined, isAr: boolean)
   return isAr ? 'كشف' : 'Examination';
 }
 
+export interface AppointmentTypeColorSet {
+  card: string;
+  badge: string;
+  pill: string;
+  dot: string;
+}
+
+export function getAppointmentTypeColorClasses(type?: string): AppointmentTypeColorSet {
+  switch (type) {
+    case 'FOLLOW_UP':
+      return {
+        card: 'bg-yellow-50/90 border-2 border-yellow-400 text-yellow-950 hover:border-yellow-500 hover:shadow-xs',
+        badge: 'bg-amber-500 text-white',
+        pill: 'bg-yellow-100 text-yellow-900 border border-yellow-300',
+        dot: 'bg-amber-500',
+      };
+    case 'ENDOSCOPY':
+    case 'SURGERY':
+    case 'POST_OPERATIVE':
+    case 'LAB_TESTS_IMAGING':
+      return {
+        card: 'bg-purple-50/90 border-2 border-purple-400 text-purple-950 hover:border-purple-500 hover:shadow-xs',
+        badge: 'bg-purple-600 text-white',
+        pill: 'bg-purple-100 text-purple-900 border border-purple-300',
+        dot: 'bg-purple-600',
+      };
+    case 'OPERATION_FOLLOWUP':
+      return {
+        card: 'bg-red-50/90 border-2 border-red-400 text-red-950 hover:border-red-500 hover:shadow-xs',
+        badge: 'bg-red-600 text-white',
+        pill: 'bg-red-100 text-red-900 border border-red-300',
+        dot: 'bg-red-600',
+      };
+    case 'EXAMINATION':
+    case 'CONSULTATION':
+    default:
+      return {
+        card: 'bg-emerald-50/90 border-2 border-emerald-400 text-emerald-950 hover:border-emerald-500 hover:shadow-xs',
+        badge: 'bg-emerald-600 text-white',
+        pill: 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+        dot: 'bg-emerald-600',
+      };
+  }
+}
+
 export function getLocalizedAppointmentTypes(isAr: boolean): AppointmentTypeOption[] {
   return APPOINTMENT_TYPES.map((opt) => ({
     ...opt,

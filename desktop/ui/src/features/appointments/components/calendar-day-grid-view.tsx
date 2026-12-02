@@ -24,7 +24,7 @@ import { DaySlotItem, DaySlotAppointment, WeekAppointmentItem } from '../types/c
 import { TodayQueueItem } from '../apis/appointment.api';
 import { openInNewWindow } from '@/shared/utils/open-window';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
-import { formatTime12h, getAppointmentTypeLabel } from '../constants/booking.constant';
+import { formatTime12h, getAppointmentTypeColorClasses, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 export interface CalendarDayGridViewProps {
   date: string;
@@ -645,11 +645,8 @@ export function CalendarDayGridView({
                   appointment?.status === 'WAITING' || appointment?.status === 'IN_PROGRESS';
                 const isInProgress = appointment?.status === 'IN_PROGRESS';
 
-                const boxStyle = isCompleted
-                  ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:border-emerald-400 hover:shadow-xs'
-                  : isWaiting
-                  ? 'bg-amber-50/90 border-amber-300 text-amber-950 hover:border-amber-400 hover:shadow-xs ring-1 ring-amber-400/40'
-                  : 'bg-sky-50/90 border-sky-300 text-[#074C3A] hover:border-sky-400 hover:shadow-xs';
+                const typeColors = getAppointmentTypeColorClasses(appointment?.type);
+                const boxStyle = `${typeColors.card}${isCompleted ? ' opacity-75' : ''}`;
 
                 return (
                   <div
@@ -681,7 +678,7 @@ export function CalendarDayGridView({
                             #{appointment.queueNumber}
                           </span>
                         )}
-                        <span className="px-1.5 py-0.2 rounded-md bg-white/90 font-black text-[10px] shadow-2xs">
+                        <span className={`px-1.5 py-0.2 rounded-md font-black text-[10px] shadow-2xs ${typeColors.pill}`}>
                           {getAppointmentTypeLabel(appointment?.type, isAr)}
                         </span>
                       </div>
@@ -889,11 +886,8 @@ export function CalendarDayGridView({
                         const isWaiting =
                           primaryAppt.status === 'WAITING' || primaryAppt.status === 'IN_PROGRESS';
 
-                        const cellStyle = isCompleted
-                          ? 'bg-emerald-100/90 border-emerald-300 text-emerald-950'
-                          : isWaiting
-                          ? 'bg-amber-100/90 border-amber-300 text-amber-950'
-                          : 'bg-sky-100/90 border-sky-300 text-[#074C3A]';
+                        const cellTypeColors = getAppointmentTypeColorClasses(primaryAppt.type);
+                        const cellStyle = `${cellTypeColors.card}${isCompleted ? ' opacity-75' : ''}`;
 
                         return (
                           <div

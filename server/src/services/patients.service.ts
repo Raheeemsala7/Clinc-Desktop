@@ -57,8 +57,31 @@ export class PatientsService {
 
     let fileNumber = customFileNo ? String(customFileNo).trim() : '';
     if (!fileNumber) {
-      const count = await Patient.countDocuments();
-      fileNumber = String(1001 + count);
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const digits = '23456789';
+      const allChars = letters + digits;
+      const genCode = () => {
+        const chars = [
+          letters[Math.floor(Math.random() * letters.length)],
+          digits[Math.floor(Math.random() * digits.length)],
+          allChars[Math.floor(Math.random() * allChars.length)],
+          allChars[Math.floor(Math.random() * allChars.length)],
+          allChars[Math.floor(Math.random() * allChars.length)],
+        ];
+        for (let i = chars.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [chars[i], chars[j]] = [chars[j], chars[i]];
+        }
+        return chars.join('');
+      };
+
+      let candidate = genCode();
+      let attempts = 0;
+      while (attempts < 15 && (await Patient.exists({ fileNumber: candidate }))) {
+        candidate = genCode();
+        attempts++;
+      }
+      fileNumber = candidate;
     }
 
     let parsedAge: number | undefined = undefined;

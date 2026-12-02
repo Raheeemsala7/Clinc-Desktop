@@ -24,6 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { openInNewWindow } from '@/shared/utils/open-window';
+import { getAppointmentTypeColorClasses } from '@/features/appointments/constants/booking.constant';
 import { TodayQueueItem } from '@/features/appointments/apis/appointment.api';
 import { AppointmentsCalendarData } from '@/features/appointments/types/calendar';
 import { CalendarDayTimelineView } from '@/features/appointments/components/calendar-day-timeline-view';
@@ -857,22 +858,16 @@ export const DoctorDashboardView = ({
                   const isPendingCheckout = patient.status === 'PENDING_CHECKOUT';
                   const queueNo = String(patient.queueNumber).padStart(2, '0');
 
-                  // تحديد نمط الإطار والخلفية للبطاقة
-                  let cardStyle = 'bg-white border-slate-200/90 hover:border-slate-300';
-                  let queueBadgeStyle = 'bg-[#E3F5EE] text-[#0B7B5E]';
+                  const typeColors = getAppointmentTypeColorClasses(patient.type);
+
+                  // تلوين بطاقة المريض حسب نوع الحجز (كشف أخضر، إعادة أصفر، منظار/تدخل جراحي بنفسجي، متابعة عملية أحمر)
+                  let cardStyle = typeColors.card;
+                  let queueBadgeStyle = typeColors.badge;
 
                   if (isInProgress) {
-                    cardStyle = 'bg-emerald-50/70 border-2 border-emerald-500 shadow-sm ring-1 ring-emerald-300';
-                    queueBadgeStyle = 'bg-emerald-600 text-white shadow-2xs';
-                  } else if (isWaiting) {
-                    cardStyle = 'bg-amber-50/50 border-2 border-amber-300 hover:border-amber-400';
-                    queueBadgeStyle = 'bg-amber-500 text-white';
-                  } else if (patient.isPastAppointment) {
-                    cardStyle = 'bg-amber-50/30 border-amber-200 hover:border-amber-300';
-                    queueBadgeStyle = 'bg-amber-100 text-amber-900 border border-amber-200';
+                    cardStyle = cn(typeColors.card, 'shadow-sm ring-2 ring-emerald-500/70');
                   } else if (isCompleted || isPendingCheckout) {
-                    cardStyle = 'bg-slate-50/70 border-slate-200/90 opacity-60 hover:opacity-95 transition-opacity';
-                    queueBadgeStyle = 'bg-slate-200 text-slate-700 opacity-80';
+                    cardStyle = cn(typeColors.card, 'opacity-75 hover:opacity-100 transition-opacity');
                   }
 
                   return (
@@ -960,7 +955,7 @@ export const DoctorDashboardView = ({
                             {patient.patientGender && (
                               <span>• {patient.patientGender === 'MALE' ? tr('ذكر', 'Male') : tr('أنثى', 'Female')}</span>
                             )}
-                            <span className="px-2.5 py-0.5 rounded-md bg-[#E3F5EE] text-[#0B7B5E] font-black text-xs opacity-100 shadow-2xs border border-[#D0E5DC]">
+                            <span className={cn('px-2.5 py-0.5 rounded-md font-black text-xs opacity-100 shadow-2xs', typeColors.pill)}>
                               {getAppointmentTypeLabel(patient.type, tr)}
                             </span>
                             <span className="inline-flex items-center gap-1 text-slate-600">

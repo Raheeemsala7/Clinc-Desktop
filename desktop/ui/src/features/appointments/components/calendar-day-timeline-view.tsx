@@ -17,7 +17,7 @@ import {
 import { DaySlotItem, DaySlotAppointment } from '../types/calendar';
 import { openInNewWindow } from '@/shared/utils/open-window';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
-import { formatDoctorName, getAppointmentTypeLabel } from '../constants/booking.constant';
+import { formatDoctorName, getAppointmentTypeColorClasses, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 interface CalendarDayTimelineViewProps {
   slots: DaySlotItem[];
@@ -134,6 +134,10 @@ export function CalendarDayTimelineView({
         </span>
       );
     }
+
+    const typeColors = getAppointmentTypeColorClasses(appt.type);
+    containerStyle = `${typeColors.card}${isCompleted ? ' opacity-75' : ''}`;
+    indicatorColor = typeColors.dot;
 
     return (
       <div

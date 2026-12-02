@@ -2237,13 +2237,13 @@ export function PrintablePrescriptionSlip({
 
               {isFirstPage && (
                 <>
-                  {/* الاسم: حجم 12.5px مضبوط أعلى على خط الاسم (من فوق 6.00cm ومن اليمين 0.5cm) */}
+                  {/* الاسم: مضبوط على خط الاسم (من فوق 6.35cm ومن اليمين 0.5cm) */}
                   {patientNameText && (
                     <div
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '6.00cm',
+                        top: '6.35cm',
                         right: '0.5cm',
                         maxWidth: '4.45cm',
                       }}
@@ -2259,7 +2259,7 @@ export function PrintablePrescriptionSlip({
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '6.02cm',
+                        top: '6.37cm',
                         left: '8.95cm',
                         width: '1.55cm',
                       }}
@@ -2269,14 +2269,14 @@ export function PrintablePrescriptionSlip({
                     </div>
                   )}
 
-                  {/* التاريخ العربي (٢٥ / ١١ / ٢٠٢٦): على سطر التاريخ ٢٠ / / مضبوط بالتمام جهة اليسار 0.38cm وخط 13.5px */}
+                  {/* التاريخ العربي (٢٥ / ١١ / ٢٠٢٦): على سطر التاريخ ٢٠ / / مضبوط بالتمام */}
                   {dateParts.year2Ar ? (
                     <>
                       <div
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.00cm',
+                          top: '6.35cm',
                           left: '6.49cm',
                         }}
                         className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
@@ -2287,7 +2287,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.00cm',
+                          top: '6.35cm',
                           left: '6.86cm',
                           width: '0.6cm',
                         }}
@@ -2299,7 +2299,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.00cm',
+                          top: '6.35cm',
                           left: '7.42cm',
                           width: '0.6cm',
                         }}
@@ -2314,7 +2314,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.00cm',
+                          top: '6.35cm',
                           left: '6.57cm',
                         }}
                         className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
@@ -2324,18 +2324,36 @@ export function PrintablePrescriptionSlip({
                     )
                   )}
 
-                  {/* الكود: مضبوط على خط الرقم (من فوق 6.02cm ومن الشمال 2.1cm) */}
+                  {/* الكود: مضبوط على خط الرقم (من فوق 6.37cm ومن الشمال 2.1cm) */}
                   {patientCodeText && (
                     <div
                       dir="ltr"
                       style={{
                         position: 'absolute',
-                        top: '6.02cm',
+                        top: '6.37cm',
                         left: '2.1cm',
                       }}
                       className="text-xs sm:text-sm font-black font-mono text-black leading-none whitespace-nowrap"
                     >
                       {patientCodeText}
+                    </div>
+                  )}
+
+                  {/* التشخيص: يُطبع قصاد كلمة Diagnosis بمسافة 1cm إضافية من اليسار مع نزول تلقائي للسطر التالي */}
+                  {examData.diagnosis && examData.diagnosis.trim() && (
+                    <div
+                      dir="auto"
+                      style={{
+                        position: 'absolute',
+                        top: '7.28cm',
+                        left: '4.6cm',
+                        right: '0.6cm',
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                      }}
+                      className="text-[13px] font-black text-black leading-snug"
+                    >
+                      {examData.diagnosis.trim()}
                     </div>
                   )}
                 </>
@@ -2367,10 +2385,13 @@ export function PrintablePrescriptionSlip({
 
                       return (
                         <div key={item.id || idx} className="space-y-0.5 text-left leading-tight">
-                          {/* السطر الأول: نقطة (•) + اسم الدواء + التركيز + الشكل */}
+                          {/* السطر الأول: نقطة (•) + اسم الدواء (خط Serif مائل عريض أكبر 2px) + التركيز + الشكل */}
                           <div className="flex items-baseline gap-1.5 flex-wrap font-black text-black">
                             <span className="text-base font-black min-w-[10px] text-slate-900">•</span>
-                            <span className="text-[14px] tracking-wide font-black text-slate-950">
+                            <span
+                              style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
+                              className="text-[16px] tracking-wide font-bold italic text-slate-950"
+                            >
                               {item.drugName}
                             </span>
                             {item.concentration && (
@@ -2385,21 +2406,21 @@ export function PrintablePrescriptionSlip({
                             )}
                           </div>
 
-                          {/* السطر الثاني: الجرعة والتكرار والمدة بالترتيب الطبي المعتمد: قرص واحد ▪ 3 مرات في اليوم ▪ لمدة 5 أيام */}
+                          {/* السطر الثاني: الجرعة والتكرار والمدة معكوسة الاتجاه (RTL) تحت اسم الدواء: لمدة أسبوع ▪ 3 مرات في اليوم ▪ قرص واحد */}
                           <div className="pl-4 space-y-0 text-left" dir="ltr">
                             <div
-                              dir="ltr"
-                              className="text-[11px] font-bold flex flex-row items-center gap-1.5 flex-wrap text-black justify-start text-left"
+                              dir="rtl"
+                              className="text-[11px] font-bold flex flex-row items-center gap-1.5 flex-wrap text-black justify-end text-right"
                             >
                               {displayDose && (
-                                <span dir="rtl" className="font-black whitespace-nowrap">{displayDose}</span>
+                                <span className="font-black whitespace-nowrap">{displayDose}</span>
                               )}
                               {displayFrequency && (
                                 <>
                                   {displayDose && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
-                                  <span dir="rtl" className="font-bold whitespace-nowrap">{displayFrequency}</span>
+                                  <span className="font-bold whitespace-nowrap">{displayFrequency}</span>
                                 </>
                               )}
                               {displayDuration && (
@@ -2407,7 +2428,7 @@ export function PrintablePrescriptionSlip({
                                   {(displayDose || displayFrequency) && (
                                     <span className="font-bold text-slate-800 select-none">▪</span>
                                   )}
-                                  <span dir="rtl" className="font-black whitespace-nowrap">{displayDuration}</span>
+                                  <span className="font-black whitespace-nowrap">{displayDuration}</span>
                                 </>
                               )}
                             </div>

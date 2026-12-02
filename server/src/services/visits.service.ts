@@ -524,29 +524,42 @@ export class VisitsService {
       }
 
       if (visitMatches.length > 0) {
-        const key = `${v.patientId}_${v.id}`;
-        resultsMap.set(key, {
-          patientId: p.id || p._id,
-          patientName: p.fullName,
-          patientPhone: p.phone,
-          patientAge: p.age,
-          patientGender: p.gender,
-          fileNumber: p.fileNumber || p.id?.slice(0, 8),
-          appointmentId: v.appointmentId,
-          visitId: v.id || v._id,
-          visitDate,
-          createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : '',
-          matches: visitMatches,
-        });
+        const visitKey = v.appointmentId || v.id || v._id;
+        const key = `${v.patientId}_${visitKey}`;
+        const existing = resultsMap.get(key);
+        if (existing) {
+          existing.matches.push(...visitMatches);
+        } else {
+          resultsMap.set(key, {
+            patientId: p.id || p._id,
+            patientName: p.fullName,
+            patientPhone: p.phone,
+            patientAge: p.age,
+            patientGender: p.gender,
+            fileNumber: p.fileNumber || p.id?.slice(0, 8),
+            appointmentId: v.appointmentId,
+            visitId: v.id || v._id,
+            visitDate,
+            createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : '',
+            matches: visitMatches,
+          });
+        }
       }
     }
 
+    const seenRxKeys = new Set<string>();
     for (const rx of matchingPrescriptions) {
       const p = patientMap.get(rx.patientId);
       if (!p) continue;
 
       const linkedVisit = rx.visitId ? visitMap.get(rx.visitId) : null;
       const apptId = rx.appointmentId || linkedVisit?.appointmentId;
+      const rxVisitKey = apptId || rx.visitId || rx.id;
+
+      // نكتفي بأحدث نسخة من روشتة نفس الزيارة لتجنب تكرار الأدوية
+      if (seenRxKeys.has(`${rx.patientId}_${rxVisitKey}`)) continue;
+      seenRxKeys.add(`${rx.patientId}_${rxVisitKey}`);
+
       const apptClinicDate = apptId ? apptDateMap.get(apptId) : '';
       const rxDate = normalizeIsoDate(apptClinicDate, rx.createdAt || linkedVisit?.createdAt);
 
@@ -578,7 +591,7 @@ export class VisitsService {
       }
 
       if (rxMatches.length > 0) {
-        const key = `${rx.patientId}_${rx.visitId || rx.id}`;
+        const key = `${rx.patientId}_${rxVisitKey}`;
         const existing = resultsMap.get(key);
         if (existing) {
           existing.matches = [...existing.matches, ...rxMatches];
@@ -600,8 +613,18 @@ export class VisitsService {
       }
     }
 
-    return Array.from(resultsMap.values()).sort((a, b) =>
-      (b.visitDate || '').localeCompare(a.visitDate || ''),
-    );
+    // إزالة أي تطابقات مكررة داخل نفس البطاقة وترتيب النتائج من الأحدث للأقدم
+    return Array.from(resultsMap.values())
+      .map((entry) => {
+        const seenMatches = new Set<string>();
+        const uniqueMatches = entry.matches.filter((m: any) => {
+          const mKey = `${m.category}|${m.field}|${m.text}|${m.matchDate || ''}`;
+          if (seenMatches.has(mKey)) return false;
+          seenMatches.add(mKey);
+          return true;
+        });
+        return { ...entry, matches: uniqueMatches };
+      })
+      .sort((a, b) => (b.visitDate || '').localeCompare(a.visitDate || ''));
   }
 }

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Clock } from 'lucide-react';
 import { WeekDayItem, WeekAppointmentItem } from '../types/calendar';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
-import { formatDoctorName, getAppointmentTypeLabel } from '../constants/booking.constant';
+import { formatDoctorName, getAppointmentTypeColorClasses, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 interface CalendarWeekGridViewProps {
   days: WeekDayItem[];
@@ -185,13 +185,8 @@ export function CalendarWeekGridView({
                         <div className="space-y-1.5">
                           {cellAppts.map((appt) => {
                             const isCompleted = appt.status === 'COMPLETED';
-                            const isWaiting = appt.status === 'WAITING';
-
-                            const cardStyle = isCompleted
-                              ? 'bg-[#DCFCE7] border-[#86EFAC] text-emerald-900'
-                              : isWaiting
-                              ? 'bg-[#FEF08A] border-[#FDE047] text-amber-950'
-                              : 'bg-[#DBEAFE] border-[#BFDBFE] text-[#0B241D]';
+                            const typeColors = getAppointmentTypeColorClasses(appt.type);
+                            const cardStyle = `${typeColors.card}${isCompleted ? ' opacity-75' : ''}`;
 
                             return (
                               <Link
