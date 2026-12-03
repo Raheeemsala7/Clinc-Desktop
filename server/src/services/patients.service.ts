@@ -538,8 +538,19 @@ export class PatientsService {
 
     notes.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-    // 4. Fetch all patient prescriptions for doctor history
-    const rawPrescriptions = await Prescription.find({ patientId }).sort({ createdAt: -1 });
+    // 4. Fetch all patient prescriptions for doctor history (latest version per visit only)
+    const latestRxDocs = await (Prescription as any).aggregate([
+      { $match: { patientId } },
+      { $sort: { versionNumber: -1, createdAt: -1 } },
+      { $group: { _id: '$visitId', doc: { $first: '$$ROOT' } } },
+      { $replaceRoot: { newRoot: '$doc' } },
+      { $sort: { createdAt: -1 } },
+    ]);
+    // aggregate returns plain objects — normalize _id → id
+    const rawPrescriptions = latestRxDocs.map((doc: any) => ({
+      ...doc,
+      id: doc._id,
+    }));
     const prescriptions = await Promise.all(
       rawPrescriptions.map(async (rx) => {
         const [doc, visit] = await Promise.all([

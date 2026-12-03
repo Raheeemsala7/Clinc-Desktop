@@ -73,10 +73,19 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
     setCollapsedRxIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // ترتيب الروشتات من الأحدث إلى الأقدم (Newest First)
+  // ترتيب الروشتات من الأحدث إلى الأقدم + dedup بآخر نسخة لكل زيارة (Newest First)
   const sortedPrescriptions = useMemo(() => {
     if (!details.prescriptions || !Array.isArray(details.prescriptions)) return [];
-    return [...details.prescriptions].sort((a: any, b: any) => {
+    // الاحتفاظ بأعلى versionNumber لكل visitId كطبقة أمان ثانية
+    const latestByVisit = new Map<string, any>();
+    for (const rx of details.prescriptions) {
+      const key = (rx as any).visitId || (rx as any).id;
+      const existing = latestByVisit.get(key);
+      if (!existing || ((rx as any).versionNumber ?? 1) > ((existing as any).versionNumber ?? 1)) {
+        latestByVisit.set(key, rx);
+      }
+    }
+    return [...latestByVisit.values()].sort((a: any, b: any) => {
       const dateA = new Date((a as any).visitDate || a.createdAt || 0).getTime();
       const dateB = new Date((b as any).visitDate || b.createdAt || 0).getTime();
       return dateB - dateA;
