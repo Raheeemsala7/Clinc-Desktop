@@ -141,7 +141,13 @@ export async function TablePatientsReception({ searchParams }: TablePatientsRece
                           {patient.fullName}
                         </h4>
                         <div className="text-xs text-slate-400 font-sans flex items-center gap-1.5 justify-start">
-                          <span>{patient.age ? tr(`${patient.age} سنة`, `${patient.age} yrs`) : ''}</span>
+                          <span>{
+                            (patient as any).ageMonths
+                              ? tr(`${(patient as any).ageMonths} شهر`, `${(patient as any).ageMonths} mo`)
+                              : patient.age
+                                ? tr(`${patient.age} سنة`, `${patient.age} yrs`)
+                                : ''
+                          }</span>
                           {patient.phone && <span>·</span>}
                           <span dir="ltr">{patient.phone || ''}</span>
                         </div>

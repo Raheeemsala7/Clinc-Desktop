@@ -25,6 +25,7 @@ export interface Patient {
   gender: 'MALE' | 'FEMALE';
   maritalStatus?: MaritalStatus;
   age: number;
+  ageMonths?: number;
   dateOfBirth?: string;
   address?: string;
   occupation?: string;

@@ -67,7 +67,13 @@ export function PatientHeroBanner({ details }: PatientHeroBannerProps) {
               {fileNumber}
             </span>
             <span>·</span>
-            <span>{patient.age ? tr(`${patient.age} سنة`, `${patient.age} yrs`) : ''}</span>
+            <span>{
+              (patient as any).ageMonths
+                ? tr(`${(patient as any).ageMonths} شهر`, `${(patient as any).ageMonths} mo`)
+                : patient.age
+                  ? tr(`${patient.age} سنة`, `${patient.age} yrs`)
+                  : ''
+            }</span>
             <span>·</span>
             <span dir="ltr">{patient.phone}</span>
             <span>·</span>

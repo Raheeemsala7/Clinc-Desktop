@@ -245,7 +245,9 @@ export function PatientStepCard() {
                     </>
                   ) : null}
                   {selectedPatientAge
-                    ? tr(`السن: ${selectedPatientAge} سنة · `, `Age: ${selectedPatientAge} yrs · `)
+                    ? String(selectedPatientAge).endsWith('م')
+                      ? tr(`السن: ${String(selectedPatientAge).replace('م','')} شهر · `, `Age: ${String(selectedPatientAge).replace('م','')} mo · `)
+                      : tr(`السن: ${selectedPatientAge} سنة · `, `Age: ${selectedPatientAge} yrs · `)
                     : ''}
                   {selectedPatientGender
                     ? selectedPatientGender === 'FEMALE' || selectedPatientGender === 'female'

@@ -309,7 +309,13 @@ export class ProcessSupervisor {
       }
       supervisorLog('⚠️ [SUPERVISOR] Port 3000 is occupied by an unresponsive process. Terminating old process...');
       this.killPort(3000);
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 2000));
+      const stillOccupied = await this.checkPortOnce(3000, '127.0.0.1');
+      if (stillOccupied) {
+        supervisorLog('⚠️ [SUPERVISOR] Port 3000 still occupied after first kill, retrying...');
+        this.killPort(3000);
+        await new Promise((r) => setTimeout(r, 2500));
+      }
     }
     supervisorLog(`🚀 [SUPERVISOR] Starting Next.js UI Frontend in background (Connecting to ${apiUrl})...`);
     const resourcesDir = this.getResourcesDir(projectRoot);
@@ -338,14 +344,15 @@ export class ProcessSupervisor {
     let args: string[] = [];
     let cwd = desktopUiDir;
 
-    if (!app.isPackaged) {
-      // وضع التطوير (Live Development Mode): تشغيل Next.js dev server مع Hot Reloading المباشر
+    if (resolved) {
+      // استخدام standalone server دائماً إذا كان موجوداً (أسرع وأكثر استقراراً)
+      args = [resolved.scriptPath];
+      cwd = resolved.cwd;
+    } else if (!app.isPackaged) {
+      // وضع التطوير بدون standalone — شغّل dev server
       command = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
       args = ['run', 'dev'];
       cwd = desktopUiDir;
-    } else if (resolved) {
-      args = [resolved.scriptPath];
-      cwd = resolved.cwd;
     } else {
       command = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
       args = ['run', 'dev'];
@@ -353,6 +360,10 @@ export class ProcessSupervisor {
     }
 
     supervisorLog(`[SUPERVISOR] Frontend spawn: command=${command}, args=${args.join(' ')}, cwd=${cwd}`);
+
+    // تأكد من تحرير المنفذ قبل بدء التشغيل
+    this.killPort(3000);
+    await new Promise((r) => setTimeout(r, 500));
 
     const socketUrl = apiUrl.replace(/\/api\/v1\/?$/, '');
 
