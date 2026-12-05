@@ -9,7 +9,8 @@ export interface PatientPayload {
   gender: 'MALE' | 'FEMALE';
   maritalStatus?: MaritalStatus;
   fileNumber?: string;
-  age: number;
+  age?: number;
+  ageMonths?: number;
   dateOfBirth?: string;
   address?: string;
   occupation?: string;

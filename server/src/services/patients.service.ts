@@ -24,6 +24,7 @@ export class PatientsService {
       maritalStatus,
       dateOfBirth,
       age,
+      ageMonths,
       address,
       occupation,
       allergies,
@@ -85,7 +86,13 @@ export class PatientsService {
     }
 
     let parsedAge: number | undefined = undefined;
-    if (age !== undefined && age !== null && age !== '') {
+    let parsedAgeMonths: number | undefined = undefined;
+
+    if (ageMonths !== undefined && ageMonths !== null && ageMonths !== '') {
+      // العمر بالشهور — يُحفظ في ageMonths ويُحسب age كـ 0
+      parsedAgeMonths = Math.round(Number(ageMonths));
+      parsedAge = 0;
+    } else if (age !== undefined && age !== null && age !== '') {
       parsedAge = Number(age);
     } else if (dateOfBirth) {
       const dob = new Date(dateOfBirth);
@@ -111,7 +118,8 @@ export class PatientsService {
       gender,
       maritalStatus: maritalStatus || 'MARRIED',
       age: parsedAge,
-      dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : (parsedAge !== undefined ? new Date(new Date().getFullYear() - parsedAge, 0, 1) : null),
+      ageMonths: parsedAgeMonths,
+      dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : (parsedAge !== undefined && parsedAge > 0 ? new Date(new Date().getFullYear() - parsedAge, 0, 1) : null),
       address: address || null,
       occupation: occupation || null,
       allergies: allergies || [],
@@ -539,51 +547,67 @@ export class PatientsService {
     notes.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     // 4. Fetch all patient prescriptions for doctor history (latest version per visit only)
-    const latestRxDocs = await (Prescription as any).aggregate([
-      { $match: { patientId } },
-      { $sort: { versionNumber: -1, createdAt: -1 } },
-      { $group: { _id: '$visitId', doc: { $first: '$$ROOT' } } },
-      { $replaceRoot: { newRoot: '$doc' } },
-      { $sort: { createdAt: -1 } },
-    ]);
-    // aggregate returns plain objects — normalize _id → id
-    const rawPrescriptions = latestRxDocs.map((doc: any) => ({
-      ...doc,
-      id: doc._id,
-    }));
-    const prescriptions = await Promise.all(
-      rawPrescriptions.map(async (rx) => {
-        const [doc, visit] = await Promise.all([
-          User.findById(rx.doctorId).select('name'),
-          Visit.findById(rx.visitId).select('appointmentId diagnosis createdAt'),
-        ]);
-
-        let visitDate = rx.createdAt ? rx.createdAt.toISOString().slice(0, 10) : '';
-        let diagnosis = visit?.diagnosis || '';
-        let appointmentId = visit?.appointmentId || rx.visitId;
-
-        if (visit?.appointmentId) {
-          const appt = await Appointment.findById(visit.appointmentId).select('clinicDate');
-          if (appt?.clinicDate) {
-            visitDate = appt.clinicDate;
-          }
+    let prescriptions: any[] = [];
+    try {
+      const allRxDocs = await Prescription.find({ patientId }).sort({ versionNumber: -1, createdAt: -1 });
+      // Keep only the highest versionNumber per visitId to avoid showing duplicates
+      const latestByVisit = new Map<string, typeof allRxDocs[0]>();
+      for (const rx of allRxDocs) {
+        const key = rx.visitId || (rx as any)._id;
+        if (key && !latestByVisit.has(key)) {
+          latestByVisit.set(key, rx);
         }
+      }
+      const rawPrescriptions = [...latestByVisit.values()].sort((a, b) => {
+        const tA = a.createdAt ? new Date(a.createdAt as any).getTime() : 0;
+        const tB = b.createdAt ? new Date(b.createdAt as any).getTime() : 0;
+        return tB - tA;
+      });
 
-        return {
-          id: rx.id,
-          visitId: rx.visitId,
-          appointmentId,
-          visitDate,
-          diagnosis,
-          patientId: rx.patientId,
-          doctorId: rx.doctorId,
-          doctorName: doc ? doc.name : null,
-          notes: rx.notes || '',
-          items: rx.items || [],
-          createdAt: rx.createdAt ? rx.createdAt.toISOString() : null,
-        };
-      })
-    );
+      prescriptions = await Promise.all(
+        rawPrescriptions.map(async (rx: any) => {
+          try {
+            const [doc, visit] = await Promise.all([
+              rx.doctorId ? User.findById(rx.doctorId).select('name') : null,
+              rx.visitId ? Visit.findById(rx.visitId).select('appointmentId diagnosis createdAt') : null,
+            ]);
+
+            let visitDate = rx.createdAt ? new Date(rx.createdAt).toISOString().slice(0, 10) : '';
+            const diagnosis = visit?.diagnosis || '';
+            let appointmentId = visit?.appointmentId || rx.visitId || rx.appointmentId || null;
+
+            if (visit?.appointmentId) {
+              try {
+                const appt = await Appointment.findById(visit.appointmentId).select('clinicDate');
+                if (appt?.clinicDate) visitDate = appt.clinicDate;
+              } catch {}
+            }
+
+            return {
+              id: rx.id || rx._id,
+              visitId: rx.visitId || null,
+              appointmentId,
+              visitDate,
+              diagnosis,
+              patientId: rx.patientId,
+              doctorId: rx.doctorId || null,
+              doctorName: doc ? (doc as any).name : null,
+              notes: rx.notes || '',
+              items: Array.isArray(rx.items) ? rx.items : [],
+              createdAt: rx.createdAt ? new Date(rx.createdAt).toISOString() : null,
+            };
+          } catch (rxErr) {
+            console.error('[PatientsService] Error mapping prescription:', rxErr);
+            return null;
+          }
+        })
+      );
+      // Filter out any failed mappings
+      prescriptions = prescriptions.filter(Boolean);
+    } catch (rxFetchErr) {
+      console.error('[PatientsService] Error fetching prescriptions:', rxFetchErr);
+      prescriptions = [];
+    }
 
     return {
       patient: {

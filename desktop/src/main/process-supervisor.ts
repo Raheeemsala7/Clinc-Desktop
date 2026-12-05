@@ -193,7 +193,14 @@ export class ProcessSupervisor {
       }
       supervisorLog('⚠️ [SUPERVISOR] Port 4000 is occupied by an unresponsive process. Terminating old process...');
       this.killPort(4000);
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 2000));
+      // تحقق ثانٍ — إذا لا يزال محتلاً أعد المحاولة
+      const stillOccupied = await this.checkPortOnce(4000, '127.0.0.1');
+      if (stillOccupied) {
+        supervisorLog('⚠️ [SUPERVISOR] Port 4000 still occupied after first kill, retrying...');
+        this.killPort(4000);
+        await new Promise((r) => setTimeout(r, 2500));
+      }
     }
     supervisorLog('🚀 [SUPERVISOR] Starting Central Express API Server in background...');
     const resourcesDir = this.getResourcesDir(projectRoot);

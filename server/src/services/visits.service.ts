@@ -423,6 +423,14 @@ export class VisitsService {
       visitMap.set(v.id || v._id.toString(), v);
     }
 
+    // خريطة appointmentId → visitId لتوحيد المفتاح عبر المصدرين
+    const apptIdToVisitId = new Map<string, string>();
+    for (const v of [...matchingVisits, ...missingVisits]) {
+      if (v.appointmentId) {
+        apptIdToVisitId.set(v.appointmentId, v.id || v._id.toString());
+      }
+    }
+
     const appointmentIds = Array.from(
       new Set(
         [
@@ -432,7 +440,6 @@ export class VisitsService {
         ].filter(Boolean),
       ),
     );
-
     const [patients, appointments] = await Promise.all([
       Patient.find({ _id: { $in: patientIds } }).select(
         'id fullName phone age gender fileNumber dateOfBirth allergies chronicConditions',
@@ -524,8 +531,9 @@ export class VisitsService {
       }
 
       if (visitMatches.length > 0) {
-        const visitKey = v.appointmentId || v.id || v._id;
-        const key = `${v.patientId}_${visitKey}`;
+        // المفتاح دايماً visitId لضمان عدم التكرار مع الروشتات
+        const canonicalVisitId = v.id || v._id.toString();
+        const key = `${v.patientId}_${canonicalVisitId}`;
         const existing = resultsMap.get(key);
         if (existing) {
           existing.matches.push(...visitMatches);
@@ -538,7 +546,7 @@ export class VisitsService {
             patientGender: p.gender,
             fileNumber: p.fileNumber || p.id?.slice(0, 8),
             appointmentId: v.appointmentId,
-            visitId: v.id || v._id,
+            visitId: canonicalVisitId,
             visitDate,
             createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : '',
             matches: visitMatches,
@@ -554,7 +562,11 @@ export class VisitsService {
 
       const linkedVisit = rx.visitId ? visitMap.get(rx.visitId) : null;
       const apptId = rx.appointmentId || linkedVisit?.appointmentId;
-      const rxVisitKey = apptId || rx.visitId || rx.id;
+      // المفتاح الموحّد: visitId دايماً — نستخدم apptIdToVisitId للتحويل لو الـ visitId مش موجود مباشرة
+      const canonicalVisitId = rx.visitId
+        || (rx.appointmentId ? apptIdToVisitId.get(rx.appointmentId) : undefined)
+        || rx.id;
+      const rxVisitKey = canonicalVisitId;
 
       // نكتفي بأحدث نسخة من روشتة نفس الزيارة لتجنب تكرار الأدوية
       if (seenRxKeys.has(`${rx.patientId}_${rxVisitKey}`)) continue;
@@ -604,7 +616,7 @@ export class VisitsService {
             patientGender: p.gender,
             fileNumber: p.fileNumber || p.id?.slice(0, 8),
             appointmentId: apptId,
-            visitId: rx.visitId,
+            visitId: rx.visitId || null,
             visitDate: rxDate,
             createdAt: rx.createdAt ? new Date(rx.createdAt).toISOString() : '',
             matches: rxMatches,

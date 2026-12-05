@@ -14,10 +14,8 @@ export const quickPatientSchema = (t?: any) =>
             .string()
             .trim()
             .min(10, 'يرجى إدخال رقم هاتف صحيح لا يقل عن 10 أرقام'),
-          age: z
-            .number({ error: 'السن مطلوب ويجب أن يكون رقماً' })
-            .min(1, 'السن يجب أن يكون سنة واحدة على الأقل')
-            .max(120, 'السن يجب ألا يتجاوز 120 سنة'),
+          ageUnit: z.enum(['years', 'months']).default('years'),
+          age: z.number({ error: 'السن مطلوب ويجب أن يكون رقماً' }).optional(),
           isChild: z.boolean().optional(),
           gender: z.enum(['MALE', 'FEMALE'], {
             message: 'يرجى تحديد النوع',
@@ -41,4 +39,18 @@ export const quickPatientSchema = (t?: any) =>
             message: 'يرجى اختيار مرض مزمن واحد على الأقل',
             path: ['chronicDiseases'],
         }
+    )
+    .refine(
+        (data) => {
+            if (data.ageUnit === 'months') {
+                return data.age !== undefined && data.age >= 1 && data.age <= 23;
+            }
+            return data.age !== undefined && data.age >= 1 && data.age <= 120;
+        },
+        (data) => ({
+            message: data.ageUnit === 'months'
+                ? 'العمر بالشهور يجب أن يكون بين 1 و23 شهراً'
+                : 'السن يجب أن يكون بين 1 و120 سنة',
+            path: ['age'],
+        })
     );

@@ -11,6 +11,7 @@ export interface IPatient extends Document {
   gender: 'MALE' | 'FEMALE';
   maritalStatus?: 'SINGLE' | 'MARRIED' | 'WIDOWED' | 'DIVORCED';
   age?: number;
+  ageMonths?: number;
   dateOfBirth?: Date;
   address?: string;
   occupation?: string;
@@ -40,6 +41,7 @@ const PatientSchema = new Schema(
       default: 'MARRIED',
     },
     age: { type: Number },
+    ageMonths: { type: Number },
     dateOfBirth: { type: Date },
     address: { type: String },
     occupation: { type: String },

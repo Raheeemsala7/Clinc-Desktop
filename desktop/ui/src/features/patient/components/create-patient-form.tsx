@@ -43,7 +43,8 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
         defaultValues: {
             fullName: '',
             phone: '',
-            age: 30,
+            age: undefined,
+            ageUnit: 'years',
             isChild: false,
             gender: 'MALE',
             maritalStatus: 'MARRIED',
@@ -58,6 +59,7 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
     const hasChronicDisease = watch('hasChronicDisease');
     const selectedDiseases = watch('chronicDiseases') || [];
     const isChild = watch('isChild');
+    const ageUnit = watch('ageUnit');
 
     // الأمراض المزمنة المخصصة
     const [customChronicDiseases, setCustomChronicDiseases] = useState<string[]>([]);
@@ -116,12 +118,15 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
 
     const onQuickAddSubmit = async (values: QuickPatientFormValues) => {
         try {
+            // إذا كانت الوحدة شهور، أرسل ageMonths منفصلاً وage = null
+            const isMonths = values.ageUnit === 'months';
             const data = await createPatientMutation({
                 fullName: values.fullName,
                 phone: values.phone,
-                age: values.age,
+                age: isMonths ? undefined : values.age,
+                ageMonths: isMonths ? values.age : undefined,
                 gender: values.gender,
-                maritalStatus: values.isChild ? 'SINGLE' : (values.maritalStatus || 'MARRIED'),
+                maritalStatus: (isMonths || values.isChild) ? 'SINGLE' : (values.maritalStatus || 'MARRIED'),
                 occupation: values.occupation?.trim() || undefined,
                 address: values.address?.trim() || undefined,
                 chronicConditions: values.hasChronicDisease ? values.chronicDiseases : [],
@@ -129,12 +134,12 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
 
             setValueBoking("patientId", data.id)
             setValueBoking("patientName", data.fullName)
-            setValueBoking("patientAge", data.age)
+            setValueBoking("patientAge", data.age ?? (isMonths ? `${values.age}م` : undefined))
             setValueBoking("patientGender", data.gender)
             setValueBoking("patientPhone", data.phone)
-            setValueBoking("isChild", values.isChild)
-            setValueBoking("hasChronicDisease", hasChronicDisease )
-            setValueBoking("chronicDiseases", selectedDiseases )
+            setValueBoking("isChild", isMonths ? true : values.isChild)
+            setValueBoking("hasChronicDisease", hasChronicDisease)
+            setValueBoking("chronicDiseases", selectedDiseases)
 
             resetQuick();
             setIsQuickAddOpen(false);
@@ -222,36 +227,82 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
                         render={({ field }) => (
                             <div>
                                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                                    {tr('السن (بالسنوات)', 'Age (Years)')} <span className="text-rose-500">*</span>
+                                    {tr('السن', 'Age')} <span className="text-rose-500">*</span>
                                 </label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="120"
-                                    placeholder={tr('مثال: 32', 'e.g. 32')}
-                                    className={cn(
-                                        'w-full h-10 px-3.5 rounded-xl border bg-white text-xs placeholder:text-slate-400 focus:outline-none transition-all',
-                                        quickErrors.age
-                                            ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
-                                            : 'border-slate-200 focus:border-[#0B7B5E] focus:ring-2 focus:ring-[#0B7B5E]/15'
-                                    )}
-                                    value={field.value ?? ''}
-                                    onChange={(e) => {
-                                        const val = e.target.value === '' ? '' : Number(e.target.value);
-                                        field.onChange(val);
-                                        if (typeof val === 'number') {
-                                            if (val < 18) {
+                                <div className="flex gap-2">
+                                    {/* toggle سنوات / شهور */}
+                                    <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setValue('ageUnit', 'years');
+                                                field.onChange(undefined);
+                                            }}
+                                            className={cn(
+                                                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                                                ageUnit !== 'months'
+                                                    ? 'bg-[#074C3A] text-white shadow-xs'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                            )}
+                                        >
+                                            {tr('سنوات', 'Years')}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setValue('ageUnit', 'months');
                                                 setValue('isChild', true);
                                                 setValue('maritalStatus', 'SINGLE');
-                                            } else {
-                                                setValue('isChild', false);
-                                            }
+                                                field.onChange(undefined);
+                                            }}
+                                            className={cn(
+                                                'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                                                ageUnit === 'months'
+                                                    ? 'bg-[#074C3A] text-white shadow-xs'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                            )}
+                                        >
+                                            {tr('شهور', 'Months')}
+                                        </button>
+                                    </div>
+
+                                    {/* حقل الإدخال */}
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max={ageUnit === 'months' ? 23 : 120}
+                                        placeholder={
+                                            ageUnit === 'months'
+                                                ? tr('مثال: 8', 'e.g. 8')
+                                                : tr('مثال: 32', 'e.g. 32')
                                         }
-                                    }}
-                                    onBlur={field.onBlur}
-                                    name={field.name}
-                                    ref={field.ref}
-                                />
+                                        className={cn(
+                                            'flex-1 h-10 px-3.5 rounded-xl border bg-white text-xs placeholder:text-slate-400 focus:outline-none transition-all',
+                                            quickErrors.age
+                                                ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200'
+                                                : 'border-slate-200 focus:border-[#0B7B5E] focus:ring-2 focus:ring-[#0B7B5E]/15'
+                                        )}
+                                        value={field.value ?? ''}
+                                        onChange={(e) => {
+                                            const val = e.target.value === '' ? undefined : Number(e.target.value);
+                                            field.onChange(val);
+                                            if (ageUnit === 'months') {
+                                                setValue('isChild', true);
+                                                setValue('maritalStatus', 'SINGLE');
+                                            } else if (typeof val === 'number') {
+                                                if (val < 18) {
+                                                    setValue('isChild', true);
+                                                    setValue('maritalStatus', 'SINGLE');
+                                                } else {
+                                                    setValue('isChild', false);
+                                                }
+                                            }
+                                        }}
+                                        onBlur={field.onBlur}
+                                        name={field.name}
+                                        ref={field.ref}
+                                    />
+                                </div>
                                 {quickErrors.age && (
                                     <p className="text-[11px] text-rose-500 mt-1 font-semibold flex items-center gap-1">
                                         <AlertCircle className="w-3 h-3" />

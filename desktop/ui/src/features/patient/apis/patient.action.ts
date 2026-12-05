@@ -12,6 +12,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 export async function createNewPatientAction({
   fullName,
   age,
+  ageMonths,
   chronicConditions,
   gender,
   maritalStatus,
@@ -37,6 +38,7 @@ export async function createNewPatientAction({
       body: JSON.stringify({
         fullName,
         age,
+        ageMonths,
         chronicConditions,
         gender,
         maritalStatus,
