@@ -1807,15 +1807,19 @@ export function PrescriptionView({
                 <button
                   type="button"
                   onClick={() => {
-                    const currentLayout = rxLayoutHook.layout;
-                    if (!rxLayoutHook.isUsingTemp) {
+                    const currentLayout = { ...rxLayoutHook.layout };
+                    const wasTemp = rxLayoutHook.isUsingTemp;
+                    if (!wasTemp) {
                       rxLayoutHook.savePersistent();
+                    } else {
+                      window.addEventListener(
+                        'afterprint',
+                        () => rxLayoutHook.cancelOneTime(),
+                        { once: true }
+                      );
                     }
                     setIsPrintPreviewOpen(false);
                     onPrintRx('plain', 'all', false, currentLayout);
-                    if (rxLayoutHook.isUsingTemp) {
-                      setTimeout(() => rxLayoutHook.cancelOneTime(), 400);
-                    }
                   }}
                   className="px-4 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer"
                 >
@@ -1886,12 +1890,16 @@ export function PrescriptionView({
                     onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
                     onResetDefaults={rxLayoutHook.resetToDefaults}
                     onPrintNow={() => {
-                      // R4: احفظ الـ layout الحالي قبل أي تغيير
-                      const currentLayout = rxLayoutHook.layout;
-                      // R4: إلغاء الوضع المؤقت فوراً لو كان مفعلاً
-                      if (rxLayoutHook.isUsingTemp) rxLayoutHook.cancelOneTime();
+                      const currentLayout = { ...rxLayoutHook.layout };
+                      const wasTemp = rxLayoutHook.isUsingTemp;
+                      if (wasTemp) {
+                        window.addEventListener(
+                          'afterprint',
+                          () => rxLayoutHook.cancelOneTime(),
+                          { once: true }
+                        );
+                      }
                       setIsPrintPreviewOpen(false);
-                      // R2: مرر الـ layout المحفوظ مباشرةً لـ onPrintRx
                       onPrintRx('plain', 'all', false, currentLayout);
                     }}
                   />
