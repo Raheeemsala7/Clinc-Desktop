@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { RotateCcw, Save, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { RotateCcw, Save, Clock, ChevronDown, ChevronUp, Move, SlidersHorizontal } from 'lucide-react';
 import { RxLayout, DEFAULT_RX_LAYOUT } from '../hooks/use-prescription-layout';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 
@@ -85,6 +85,7 @@ export function PrescriptionLayoutPanel({
 }: PrescriptionLayoutPanelProps) {
   const { tr } = useAppLocale();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ '0': true });
+  const [editModeTab, setEditModeTab] = useState<'drag' | 'inputs'>('drag');
 
   const toggleGroup = (idx: number) =>
     setOpenGroups((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -92,15 +93,54 @@ export function PrescriptionLayoutPanel({
   return (
     <div className="flex flex-col h-full" dir="rtl">
       {/* رأس البانيل */}
-      <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-        <h4 className="text-sm font-black text-[#074C3A]">
-          {tr('إعدادات الطباعة', 'Print Layout Settings')}
-        </h4>
-        <p className="text-[11px] text-slate-500 mt-0.5 font-bold">
-          {isUsingTemp
-            ? tr('وضع التعديل المؤقت — طباعة واحدة فقط', 'One-time mode — single print only')
-            : tr('الإعدادات المحفوظة الدائمة', 'Saved persistent settings')}
-        </p>
+      <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 space-y-2">
+        <div>
+          <h4 className="text-sm font-black text-[#074C3A]">
+            {tr('إعدادات الطباعة', 'Print Layout Settings')}
+          </h4>
+          <p className="text-[11px] text-slate-500 mt-0.5 font-bold">
+            {isUsingTemp
+              ? tr('وضع التعديل المؤقت — طباعة واحدة فقط', 'One-time mode — single print only')
+              : tr('الإعدادات المحفوظة الدائمة', 'Saved persistent settings')}
+          </p>
+        </div>
+
+        {/* تبديل بين وضع السحب المباشر ووضع الأرقام الدقيق */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70">
+          <button
+            type="button"
+            onClick={() => setEditModeTab('drag')}
+            className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+              editModeTab === 'drag'
+                ? 'bg-white text-[#074C3A] shadow-xs'
+                : 'text-slate-600 hover:text-slate-800'
+            }`}
+          >
+            <Move className="w-3.5 h-3.5" />
+            <span>{tr('سحب مباشر', 'Drag')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditModeTab('inputs')}
+            className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+              editModeTab === 'inputs'
+                ? 'bg-white text-[#074C3A] shadow-xs'
+                : 'text-slate-600 hover:text-slate-800'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{tr('وضع دقيق', 'Precise')}</span>
+          </button>
+        </div>
+
+        {editModeTab === 'drag' && (
+          <div className="text-[11px] font-bold text-[#0B7B5E] bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-2 leading-relaxed">
+            {tr(
+              'اسحب الاسم أو السن أو التاريخ أو الكود أو التشخيص مباشرة على الورقة، وسيتم التقريب لأقرب 0.5 مم تلقائياً.',
+              'Drag Name, Age, Date, Code, or Diagnosis directly on the preview. Snaps to 0.5mm automatically.'
+            )}
+          </div>
+        )}
       </div>
 
       {/* أزرار الوضع */}

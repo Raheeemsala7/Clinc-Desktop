@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -104,12 +105,17 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
     mode: 'full' | 'plain';
   } | null>(null);
 
-  const handlePrintSelectedRx = (mode: 'full' | 'plain') => {
+  // R2: layout override للطباعة — يُمرَّر من الـ panel مع الـ layout الحالي
+  const [printLayoutOverride, setPrintLayoutOverride] = useState<import('@/features/examination/hooks/use-prescription-layout').RxLayout | undefined>(undefined);
+
+  const handlePrintSelectedRx = (mode: 'full' | 'plain', layoutOverride?: import('@/features/examination/hooks/use-prescription-layout').RxLayout) => {
     if (!previewRx) return;
-    setPreviewRx({ ...previewRx, mode });
-    setTimeout(() => {
-      window.print();
-    }, 150);
+    // flushSync يضمن تحديث الـ DOM قبل window.print()
+    flushSync(() => {
+      setPreviewRx({ ...previewRx, mode });
+      setPrintLayoutOverride(layoutOverride ?? rxLayoutHook.layout);
+    });
+    window.print();
   };
 
   const handleOpenRxFromVisit = (visitId?: string | null, appointmentId?: string) => {
@@ -599,7 +605,7 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                       phone: '01018566478',
                     }}
                     printMode={previewRx.mode}
-                    layout={rxLayoutHook.layout}
+                    layout={printLayoutOverride ?? rxLayoutHook.layout}
                   />
                 </div>
               </div>
@@ -618,8 +624,12 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                     onResetDefaults={rxLayoutHook.resetToDefaults}
                     onPrintNow={() => {
                       if (!previewRx) return;
+                      // R4: احفظ الـ layout قبل cancelOneTime
+                      const currentLayout = rxLayoutHook.layout;
+                      if (rxLayoutHook.isUsingTemp) rxLayoutHook.cancelOneTime();
                       setShowLayoutPanel(false);
-                      setTimeout(() => handlePrintSelectedRx(previewRx.mode), 80);
+                      // R2: مرر layout مباشرةً — flushSync داخل handlePrintSelectedRx
+                      handlePrintSelectedRx(previewRx.mode, currentLayout);
                     }}
                   />
                 </div>

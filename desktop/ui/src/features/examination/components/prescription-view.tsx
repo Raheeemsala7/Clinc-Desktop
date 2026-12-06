@@ -1807,8 +1807,15 @@ export function PrescriptionView({
                 <button
                   type="button"
                   onClick={() => {
+                    const currentLayout = rxLayoutHook.layout;
+                    if (!rxLayoutHook.isUsingTemp) {
+                      rxLayoutHook.savePersistent();
+                    }
                     setIsPrintPreviewOpen(false);
-                    setTimeout(() => handleSmartPrintClick('plain'), 100);
+                    onPrintRx('plain', 'all', false, currentLayout);
+                    if (rxLayoutHook.isUsingTemp) {
+                      setTimeout(() => rxLayoutHook.cancelOneTime(), 400);
+                    }
                   }}
                   className="px-4 py-1.5 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer"
                 >
@@ -1860,6 +1867,8 @@ export function PrescriptionView({
                     printMode="plain"
                     showGuides={showPrintGuides}
                     layout={rxLayoutHook.layout}
+                    isEditMode={showLayoutPanel}
+                    onLayoutChange={rxLayoutHook.setField}
                   />
                 </div>
               </div>
@@ -2040,6 +2049,8 @@ export function PrintablePrescriptionSlip({
   pageMode = 'all',
   fontScale = 100,
   layout: layoutProp,
+  isEditMode = false,
+  onLayoutChange,
 }: {
   examData: EntExaminationData;
   patient: any;
@@ -2049,8 +2060,69 @@ export function PrintablePrescriptionSlip({
   pageMode?: 'all' | 'front' | 'back';
   fontScale?: number;
   layout?: RxLayout;
+  isEditMode?: boolean;
+  onLayoutChange?: (key: keyof RxLayout, value: number) => void;
 }) {
   const L = layoutProp ?? DEFAULT_RX_LAYOUT;
+  const frontPageRef = useRef<HTMLDivElement>(null);
+
+  const startDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    kind: 'name' | 'age' | 'date' | 'code' | 'diagnosis'
+  ) => {
+    if (!isEditMode || !onLayoutChange || !frontPageRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const rect = frontPageRef.current.getBoundingClientRect();
+    const cmPerPx = rect.width > 0 ? 16.5 / rect.width : 16.5 / 623;
+    const startLayout = { ...L };
+
+    const snap = (v: number) => Math.round(v * 20) / 20;
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+    const applyDelta = (clientX: number, clientY: number, shouldSnap: boolean) => {
+      const dxCm = (clientX - startX) * cmPerPx;
+      const dyCm = (clientY - startY) * cmPerPx;
+      const fmt = (v: number, min: number, max: number) =>
+        clamp(shouldSnap ? snap(v) : Number(v.toFixed(2)), min, max);
+
+      if (kind === 'name') {
+        onLayoutChange('nameTop', fmt(startLayout.nameTop + dyCm, 0, 15));
+        onLayoutChange('nameRight', fmt(startLayout.nameRight - dxCm, 0, 12));
+      } else if (kind === 'age') {
+        onLayoutChange('nameTop', fmt(startLayout.nameTop + dyCm, 0, 15));
+        onLayoutChange('ageLeft', fmt(startLayout.ageLeft + dxCm, 0, 15));
+      } else if (kind === 'date') {
+        onLayoutChange('nameTop', fmt(startLayout.nameTop + dyCm, 0, 15));
+        onLayoutChange('dateYearLeft', fmt(startLayout.dateYearLeft + dxCm, 0, 15));
+        onLayoutChange('dateMonthLeft', fmt(startLayout.dateMonthLeft + dxCm, 0, 15));
+        onLayoutChange('dateDayLeft', fmt(startLayout.dateDayLeft + dxCm, 0, 15));
+      } else if (kind === 'code') {
+        onLayoutChange('nameTop', fmt(startLayout.nameTop + dyCm, 0, 15));
+        onLayoutChange('codeLeft', fmt(startLayout.codeLeft + dxCm, 0, 15));
+      } else if (kind === 'diagnosis') {
+        onLayoutChange('diagTop', fmt(startLayout.diagTop + dyCm, 0, 15));
+        onLayoutChange('diagLeft', fmt(startLayout.diagLeft + dxCm, 0, 15));
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => applyDelta(ev.clientX, ev.clientY, false);
+    const onUp = (ev: PointerEvent) => {
+      applyDelta(ev.clientX, ev.clientY, true);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const dragClass = isEditMode
+    ? 'cursor-grab active:cursor-grabbing ring-1 ring-dashed ring-[#0B7B5E]/70 bg-emerald-50/40 rounded px-0.5 select-none'
+    : '';
   const items = examData.prescriptionItems || [];
 
   // تقسيم الأدوية: الوجه الأول يستوعب حتى 8 أدوية (من 10cm حتى 1.5cm من الأسفل)
@@ -2200,6 +2272,7 @@ export function PrintablePrescriptionSlip({
           return (
             <div
               key={originalIndex}
+              ref={isFirstPage ? frontPageRef : undefined}
               dir="ltr"
               className={`rx-print-page ${isFirstPage ? 'rx-print-page-front' : 'rx-print-page-back'} bg-white text-black font-sans relative box-border`}
               style={{
@@ -2294,6 +2367,7 @@ export function PrintablePrescriptionSlip({
                   {patientNameText && (
                     <div
                       dir="rtl"
+                      onPointerDown={(e) => startDrag(e, 'name')}
                       style={{
                         position: 'absolute',
                         top: `${L.nameTop}cm`,
@@ -2301,7 +2375,7 @@ export function PrintablePrescriptionSlip({
                         maxWidth: `${L.nameMaxWidth}cm`,
                         fontSize: `${L.nameFontSize}px`,
                       }}
-                      className="font-black text-black text-right leading-none whitespace-nowrap overflow-hidden text-ellipsis"
+                      className={`font-black text-black text-right leading-none whitespace-nowrap overflow-hidden text-ellipsis ${dragClass}`}
                     >
                       {patientNameText}
                     </div>
@@ -2311,6 +2385,7 @@ export function PrintablePrescriptionSlip({
                   {patientAgeText && (
                     <div
                       dir="rtl"
+                      onPointerDown={(e) => startDrag(e, 'age')}
                       style={{
                         position: 'absolute',
                         top: `${L.nameTop + 0.02}cm`,
@@ -2318,7 +2393,7 @@ export function PrintablePrescriptionSlip({
                         width: '1.55cm',
                         fontSize: `${L.ageFontSize}px`,
                       }}
-                      className="font-black text-black text-center leading-none whitespace-nowrap"
+                      className={`font-black text-black text-center leading-none whitespace-nowrap ${dragClass}`}
                     >
                       {patientAgeText}
                     </div>
@@ -2329,18 +2404,20 @@ export function PrintablePrescriptionSlip({
                     <>
                       <div
                         dir="ltr"
+                        onPointerDown={(e) => startDrag(e, 'date')}
                         style={{
                           position: 'absolute',
                           top: `${L.nameTop}cm`,
                           left: `${L.dateYearLeft}cm`,
                           fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="font-bold text-black leading-none whitespace-nowrap"
+                        className={`font-bold text-black leading-none whitespace-nowrap ${dragClass}`}
                       >
                         {dateParts.year2Ar}
                       </div>
                       <div
                         dir="ltr"
+                        onPointerDown={(e) => startDrag(e, 'date')}
                         style={{
                           position: 'absolute',
                           top: `${L.nameTop}cm`,
@@ -2348,12 +2425,13 @@ export function PrintablePrescriptionSlip({
                           width: '0.6cm',
                           fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="font-bold text-black text-center leading-none whitespace-nowrap"
+                        className={`font-bold text-black text-center leading-none whitespace-nowrap ${dragClass}`}
                       >
                         {dateParts.monthAr}
                       </div>
                       <div
                         dir="ltr"
+                        onPointerDown={(e) => startDrag(e, 'date')}
                         style={{
                           position: 'absolute',
                           top: `${L.nameTop}cm`,
@@ -2361,7 +2439,7 @@ export function PrintablePrescriptionSlip({
                           width: '0.6cm',
                           fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="font-bold text-black text-center leading-none whitespace-nowrap"
+                        className={`font-bold text-black text-center leading-none whitespace-nowrap ${dragClass}`}
                       >
                         {dateParts.dayAr}
                       </div>
@@ -2370,13 +2448,14 @@ export function PrintablePrescriptionSlip({
                     dateParts.fallbackAr && (
                       <div
                         dir="ltr"
+                        onPointerDown={(e) => startDrag(e, 'date')}
                         style={{
                           position: 'absolute',
                           top: `${L.nameTop}cm`,
                           left: `${L.dateYearLeft}cm`,
                           fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="font-bold text-black leading-none whitespace-nowrap"
+                        className={`font-bold text-black leading-none whitespace-nowrap ${dragClass}`}
                       >
                         {dateParts.fallbackAr}
                       </div>
@@ -2387,13 +2466,14 @@ export function PrintablePrescriptionSlip({
                   {patientCodeText && (
                     <div
                       dir="ltr"
+                      onPointerDown={(e) => startDrag(e, 'code')}
                       style={{
                         position: 'absolute',
                         top: `${L.nameTop + 0.02}cm`,
                         left: `${L.codeLeft}cm`,
                         fontSize: `${L.codeFontSize}px`,
                       }}
-                      className="font-black font-mono text-black leading-none whitespace-nowrap"
+                      className={`font-black font-mono text-black leading-none whitespace-nowrap ${dragClass}`}
                     >
                       {patientCodeText}
                     </div>
@@ -2403,6 +2483,7 @@ export function PrintablePrescriptionSlip({
                   {examData.diagnosis && examData.diagnosis.trim() && (
                     <div
                       dir="auto"
+                      onPointerDown={(e) => startDrag(e, 'diagnosis')}
                       style={{
                         position: 'absolute',
                         top: `${L.diagTop}cm`,
@@ -2412,7 +2493,7 @@ export function PrintablePrescriptionSlip({
                         wordBreak: 'break-word',
                         fontSize: `${L.diagFontSize}px`,
                       }}
-                      className="font-black text-black leading-snug"
+                      className={`font-black text-black leading-snug ${dragClass}`}
                     >
                       {examData.diagnosis.trim()}
                     </div>

@@ -72,6 +72,7 @@ function saveToStorage(key: string, layout: RxLayout) {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(key, JSON.stringify(layout));
+    window.dispatchEvent(new CustomEvent<RxLayout>('clinic:rx-layout-updated', { detail: layout }));
   } catch {}
 }
 
@@ -96,6 +97,17 @@ export function usePrescriptionLayout() {
 
   const [tempLayout, setTempLayout] = useState<RxLayout | null>(null);
   const isUsingTemp = tempLayout !== null;
+
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      const detail = (e as CustomEvent<RxLayout>).detail;
+      if (detail) {
+        setPersistentLayout({ ...DEFAULT_RX_LAYOUT, ...detail });
+      }
+    };
+    window.addEventListener('clinic:rx-layout-updated', onSync);
+    return () => window.removeEventListener('clinic:rx-layout-updated', onSync);
+  }, []);
 
   // layout المُستخدم فعلياً للعرض
   const layout = isUsingTemp ? tempLayout! : persistentLayout;
