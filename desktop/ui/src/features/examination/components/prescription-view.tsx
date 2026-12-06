@@ -149,7 +149,7 @@ interface PrescriptionViewProps {
   onBackToExam: () => void;
   onSave: () => void;
   onFinish: () => void;
-  onPrintRx: (mode?: 'full' | 'plain', pageMode?: 'all' | 'front' | 'back', useDuplex?: boolean) => void;
+  onPrintRx: (mode?: 'full' | 'plain', pageMode?: 'all' | 'front' | 'back', useDuplex?: boolean, layout?: RxLayout) => void;
   externalPrintRequest?: { seq: number; mode: 'full' | 'plain' } | null;
   isSaving: boolean;
   isFinishing: boolean;
@@ -241,7 +241,7 @@ export function PrescriptionView({
     if (hasBackPage) {
       setTwoSidedPrintState({ isOpen: true, mode, frontPrinted: false });
     } else {
-      onPrintRx(mode, 'all', false);
+      onPrintRx(mode, 'all', false, rxLayoutHook.layout);
     }
   };
 
@@ -1876,6 +1876,10 @@ export function PrescriptionView({
                     onCancelOneTime={rxLayoutHook.cancelOneTime}
                     onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
                     onResetDefaults={rxLayoutHook.resetToDefaults}
+                    onPrintNow={() => {
+                      setIsPrintPreviewOpen(false);
+                      setTimeout(() => handleSmartPrintClick('plain'), 80);
+                    }}
                   />
                 </div>
               )}
@@ -1939,7 +1943,7 @@ export function PrescriptionView({
                 <button
                   type="button"
                   onClick={() => {
-                    onPrintRx(twoSidedPrintState.mode, 'front', false);
+                    onPrintRx(twoSidedPrintState.mode, 'front', false, rxLayoutHook.layout);
                     setTwoSidedPrintState((prev) => ({ ...prev, frontPrinted: true }));
                   }}
                   className="px-4 py-3 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-black shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
@@ -1950,7 +1954,7 @@ export function PrescriptionView({
                 <button
                   type="button"
                   onClick={() => {
-                    onPrintRx(twoSidedPrintState.mode, 'back', false);
+                    onPrintRx(twoSidedPrintState.mode, 'back', false, rxLayoutHook.layout);
                   }}
                   className={`px-4 py-3 rounded-xl text-xs font-black shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                     twoSidedPrintState.frontPrinted
@@ -1986,7 +1990,7 @@ export function PrescriptionView({
                 type="button"
                 onClick={() => {
                   setTwoSidedPrintState((prev) => ({ ...prev, isOpen: false }));
-                  onPrintRx(twoSidedPrintState.mode, 'all', true);
+                  onPrintRx(twoSidedPrintState.mode, 'all', true, rxLayoutHook.layout);
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer"
               >

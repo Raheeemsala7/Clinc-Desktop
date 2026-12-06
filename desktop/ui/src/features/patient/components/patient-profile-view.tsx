@@ -616,6 +616,11 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                     onCancelOneTime={rxLayoutHook.cancelOneTime}
                     onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
                     onResetDefaults={rxLayoutHook.resetToDefaults}
+                    onPrintNow={() => {
+                      if (!previewRx) return;
+                      setShowLayoutPanel(false);
+                      setTimeout(() => handlePrintSelectedRx(previewRx.mode), 80);
+                    }}
                   />
                 </div>
               )}

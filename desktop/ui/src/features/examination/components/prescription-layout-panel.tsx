@@ -69,6 +69,7 @@ interface PrescriptionLayoutPanelProps {
   onCancelOneTime: () => void;
   onPromoteToPersistent: () => void;
   onResetDefaults: () => void;
+  onPrintNow?: () => void;
 }
 
 export function PrescriptionLayoutPanel({
@@ -80,6 +81,7 @@ export function PrescriptionLayoutPanel({
   onCancelOneTime,
   onPromoteToPersistent,
   onResetDefaults,
+  onPrintNow,
 }: PrescriptionLayoutPanelProps) {
   const { tr } = useAppLocale();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ '0': true });
@@ -124,34 +126,46 @@ export function PrescriptionLayoutPanel({
           </>
         ) : (
           <>
+            {/* حفظ دائم + طباعة فورية */}
             <button
               type="button"
-              onClick={onPromoteToPersistent}
+              onClick={() => { onPromoteToPersistent(); onPrintNow?.(); }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B7B5E] text-white text-[11px] font-bold hover:bg-[#09634C] transition-all cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{tr('حفظ دائم', 'Save permanently')}</span>
+              <span>{tr('حفظ دائم وطباعة', 'Save & Print')}</span>
             </button>
+            {/* طباعة مؤقتة بدون حفظ */}
+            {onPrintNow && (
+              <button
+                type="button"
+                onClick={onPrintNow}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-bold hover:bg-slate-900 transition-all cursor-pointer"
+              >
+                <span>🖨️</span>
+                <span>{tr('طباعة مؤقتة', 'Print once')}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onCancelOneTime}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-200 transition-all cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>{tr('إلغاء المؤقت', 'Cancel temp')}</span>
+              <span>{tr('إلغاء', 'Cancel')}</span>
             </button>
           </>
         )}
 
-        {/* حفظ دائم في وضع persistent */}
+        {/* حفظ + طباعة في وضع persistent */}
         {!isUsingTemp && (
           <button
             type="button"
-            onClick={onSavePersistent}
+            onClick={() => { onSavePersistent(); onPrintNow?.(); }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E3F5EE] border border-[#D0E5DC] text-[#074C3A] text-[11px] font-bold hover:bg-[#D0E5DC] transition-all cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{tr('حفظ التعديلات', 'Save changes')}</span>
+            <span>{tr('حفظ وطباعة', 'Save & Print')}</span>
           </button>
         )}
       </div>

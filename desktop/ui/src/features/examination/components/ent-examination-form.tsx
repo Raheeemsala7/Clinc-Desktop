@@ -25,6 +25,7 @@ import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { EntExaminationData } from '../types/ent-examination.types';
 import { EntPaperSheet } from './ent-paper-sheet';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
+import { usePrescriptionLayout } from '../hooks/use-prescription-layout';
 import {
   saveAppointmentExaminationAction,
   finishAndSubmitExamAction,
@@ -88,6 +89,10 @@ export function EntExaminationForm({
         : patient,
     [patient, livePatientFileNumber]
   );
+
+  // إعدادات الطباعة المحفوظة
+  const { layout: rxLayout } = usePrescriptionLayout();
+  const [activePrintLayout, setActivePrintLayout] = useState<import('../hooks/use-prescription-layout').RxLayout | undefined>(undefined);
 
   const defaultMarital =
     existingExam.maritalStatus ||
@@ -499,10 +504,12 @@ export function EntExaminationForm({
   const handlePrintRx = (
     mode: 'full' | 'plain' = 'full',
     pageMode: 'all' | 'front' | 'back' = 'all',
-    useDuplex = false
+    useDuplex = false,
+    layout?: import('../hooks/use-prescription-layout').RxLayout
   ) => {
     setRxPrintMode(mode);
     setRxPrintPageMode(pageMode);
+    setActivePrintLayout(layout ?? rxLayout);
     setPrintTarget('prescription');
     setTimeout(() => {
       const electronApi = (window as any).electronAPI;
@@ -938,6 +945,7 @@ export function EntExaminationForm({
             printMode={rxPrintMode}
             pageMode={rxPrintPageMode}
             fontScale={examFontScale}
+            layout={activePrintLayout ?? rxLayout}
           />
         </div>
       )}
