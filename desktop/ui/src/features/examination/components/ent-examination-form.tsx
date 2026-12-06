@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -507,18 +508,19 @@ export function EntExaminationForm({
     useDuplex = false,
     layout?: import('../hooks/use-prescription-layout').RxLayout
   ) => {
-    setRxPrintMode(mode);
-    setRxPrintPageMode(pageMode);
-    setActivePrintLayout(layout ?? rxLayout);
-    setPrintTarget('prescription');
-    setTimeout(() => {
-      const electronApi = (window as any).electronAPI;
-      if (useDuplex && electronApi?.printCurrentWindow) {
-        electronApi.printCurrentWindow({ duplexMode: 'longEdge' }).catch(() => window.print());
-      } else {
-        window.print();
-      }
-    }, 180);
+    // flushSync يضمن تحديث الـ DOM قبل window.print()
+    flushSync(() => {
+      setRxPrintMode(mode);
+      setRxPrintPageMode(pageMode);
+      setActivePrintLayout(layout ?? rxLayout);
+      setPrintTarget('prescription');
+    });
+    const electronApi = (window as any).electronAPI;
+    if (useDuplex && electronApi?.printCurrentWindow) {
+      electronApi.printCurrentWindow({ duplexMode: 'longEdge' }).catch(() => window.print());
+    } else {
+      window.print();
+    }
   };
 
   return (

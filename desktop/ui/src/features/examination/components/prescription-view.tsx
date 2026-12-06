@@ -1877,8 +1877,13 @@ export function PrescriptionView({
                     onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
                     onResetDefaults={rxLayoutHook.resetToDefaults}
                     onPrintNow={() => {
+                      // R4: احفظ الـ layout الحالي قبل أي تغيير
+                      const currentLayout = rxLayoutHook.layout;
+                      // R4: إلغاء الوضع المؤقت فوراً لو كان مفعلاً
+                      if (rxLayoutHook.isUsingTemp) rxLayoutHook.cancelOneTime();
                       setIsPrintPreviewOpen(false);
-                      setTimeout(() => handleSmartPrintClick('plain'), 80);
+                      // R2: مرر الـ layout المحفوظ مباشرةً لـ onPrintRx
+                      onPrintRx('plain', 'all', false, currentLayout);
                     }}
                   />
                 </div>

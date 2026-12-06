@@ -200,6 +200,12 @@
   @page {
     margin: 0;
   }
+  /* إخفاء sonner toasts عند الطباعة */
+  [data-sonner-toaster],
+  [data-sonner-toast] {
+    display: none !important;
+    visibility: hidden !important;
+  }
   :root, html, body, [data-slot="sidebar-wrapper"], [data-slot="sidebar-inset"], main {
     overflow: visible !important;
     height: auto !important;
