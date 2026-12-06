@@ -207,7 +207,7 @@ async function bootServicesAndLoadUrl() {
           <div class="card">
             <div class="icon">⏱️</div>
             <h2>استغرق بدء الواجهة وقتاً أطول من المتوقع</h2>
-            <p>قد تكون الخدمة بصدد التهيئة لأول مرة أو هناك تعارض في منفذ التشغيل (Port 3500).</p>
+            <p>قد تكون الخدمة بصدد التهيئة لأول مرة أو هناك تعارض في منفذ التشغيل (Port 3000).</p>
             <div class="actions">
               <button class="btn-primary" onclick="location.reload()">إعادة المحاولة</button>
               <button class="btn-secondary" onclick="if (window.electronAPI && window.electronAPI.openSetup) { window.electronAPI.openSetup(); } else { location.reload(); }">إعدادات الوضع والاتصال</button>
