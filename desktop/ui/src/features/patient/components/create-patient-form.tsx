@@ -59,7 +59,7 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
     const hasChronicDisease = watch('hasChronicDisease');
     const selectedDiseases = watch('chronicDiseases') || [];
     const isChild = watch('isChild');
-    const ageUnit = watch('ageUnit');
+    const ageUnit = watch('ageUnit') ?? 'years';
 
     // الأمراض المزمنة المخصصة
     const [customChronicDiseases, setCustomChronicDiseases] = useState<string[]>([]);

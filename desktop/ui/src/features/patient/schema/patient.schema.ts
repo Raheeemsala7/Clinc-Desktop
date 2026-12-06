@@ -14,7 +14,7 @@ export const quickPatientSchema = (t?: any) =>
             .string()
             .trim()
             .min(10, 'يرجى إدخال رقم هاتف صحيح لا يقل عن 10 أرقام'),
-          ageUnit: z.enum(['years', 'months']).default('years'),
+          ageUnit: z.enum(['years', 'months']).optional(),
           age: z.number({ error: 'السن مطلوب ويجب أن يكون رقماً' }).optional(),
           isChild: z.boolean().optional(),
           gender: z.enum(['MALE', 'FEMALE'], {
@@ -47,10 +47,8 @@ export const quickPatientSchema = (t?: any) =>
             }
             return data.age !== undefined && data.age >= 1 && data.age <= 120;
         },
-        (data) => ({
-            message: data.ageUnit === 'months'
-                ? 'العمر بالشهور يجب أن يكون بين 1 و23 شهراً'
-                : 'السن يجب أن يكون بين 1 و120 سنة',
+        {
+            message: 'السن مطلوب ويجب أن يكون في النطاق الصحيح (سنوات: 1-120، شهور: 1-23)',
             path: ['age'],
-        })
+        }
     );
