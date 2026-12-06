@@ -618,6 +618,7 @@ export class PatientsService {
         gender: patient.gender,
         maritalStatus: (patient as any).maritalStatus || 'MARRIED',
         age,
+        ageMonths: (patient as any).ageMonths || null,
         dateOfBirth: patient.dateOfBirth ? patient.dateOfBirth.toISOString() : null,
         address: patient.address || null,
         occupation: (patient as any).occupation || null,

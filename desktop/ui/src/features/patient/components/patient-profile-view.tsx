@@ -129,6 +129,7 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
     phone: patient.phone,
     gender: patient.gender,
     age: patient.age,
+    ageMonths: (patient as any).ageMonths || undefined,
     dateOfBirth: patient.dateOfBirth || undefined,
     address: patient.address || undefined,
     occupation: patient.occupation || undefined,
