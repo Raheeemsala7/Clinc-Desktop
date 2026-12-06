@@ -2237,14 +2237,14 @@ export function PrintablePrescriptionSlip({
 
               {isFirstPage && (
                 <>
-                  {/* الاسم: مضبوط على خط الاسم (من فوق 6.35cm ومن اليمين 0.5cm) */}
+                  {/* الاسم: مضبوط على خط الاسم (من فوق 5.65cm ومن اليمين 0.9cm) */}
                   {patientNameText && (
                     <div
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '6.35cm',
-                        right: '0.5cm',
+                        top: '5.65cm',
+                        right: '0.9cm',
                         maxWidth: '4.45cm',
                       }}
                       className="text-[12.5px] font-black text-black text-right leading-none whitespace-nowrap overflow-hidden text-ellipsis"
@@ -2259,8 +2259,8 @@ export function PrintablePrescriptionSlip({
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '6.37cm',
-                        left: '8.95cm',
+                        top: '5.67cm',
+                        left: '8.45cm',
                         width: '1.55cm',
                       }}
                       className="text-[11.5px] font-black text-black text-center leading-none whitespace-nowrap"
@@ -2276,7 +2276,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.35cm',
+                          top: '5.65cm',
                           left: '6.49cm',
                         }}
                         className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
@@ -2287,7 +2287,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.35cm',
+                          top: '5.65cm',
                           left: '6.86cm',
                           width: '0.6cm',
                         }}
@@ -2299,7 +2299,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.35cm',
+                          top: '5.65cm',
                           left: '7.42cm',
                           width: '0.6cm',
                         }}
@@ -2314,7 +2314,7 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '6.35cm',
+                          top: '5.65cm',
                           left: '6.57cm',
                         }}
                         className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
@@ -2324,13 +2324,13 @@ export function PrintablePrescriptionSlip({
                     )
                   )}
 
-                  {/* الكود: مضبوط على خط الرقم (من فوق 6.37cm ومن الشمال 2.1cm) */}
+                  {/* الكود: مضبوط على خط الرقم (من فوق 5.67cm ومن الشمال 2.1cm) */}
                   {patientCodeText && (
                     <div
                       dir="ltr"
                       style={{
                         position: 'absolute',
-                        top: '6.37cm',
+                        top: '5.67cm',
                         left: '2.1cm',
                       }}
                       className="text-xs sm:text-sm font-black font-mono text-black leading-none whitespace-nowrap"
@@ -2345,8 +2345,8 @@ export function PrintablePrescriptionSlip({
                       dir="auto"
                       style={{
                         position: 'absolute',
-                        top: '7.28cm',
-                        left: '4.6cm',
+                        top: '6.98cm',
+                        left: '5.6cm',
                         right: '0.6cm',
                         whiteSpace: 'normal',
                         wordBreak: 'break-word',
@@ -2390,7 +2390,7 @@ export function PrintablePrescriptionSlip({
                             <span className="text-base font-black min-w-[10px] text-slate-900">•</span>
                             <span
                               style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
-                              className="text-[16px] tracking-wide font-bold italic text-slate-950"
+                              className="text-[16px] tracking-wide font-bold italic text-blue-700"
                             >
                               {item.drugName}
                             </span>
