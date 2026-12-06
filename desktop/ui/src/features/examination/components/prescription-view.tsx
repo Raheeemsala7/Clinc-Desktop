@@ -39,6 +39,9 @@ import {
   adaptDoseToNewForm,
   parseDoseShortcut,
 } from '../utils/prescription-formatter';
+import { RxLayout, DEFAULT_RX_LAYOUT } from '../hooks/use-prescription-layout';
+import { usePrescriptionLayout as usePrescriptionLayoutHook } from '../hooks/use-prescription-layout';
+import { PrescriptionLayoutPanel } from './prescription-layout-panel';
 
 export interface SavedDrugItem {
   id?: string;
@@ -210,6 +213,10 @@ export function PrescriptionView({
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [showPrintGuides, setShowPrintGuides] = useState(true);
+  const [showLayoutPanel, setShowLayoutPanel] = useState(false);
+
+  // إعدادات الطباعة القابلة للتعديل والحفظ
+  const rxLayoutHook = usePrescriptionLayoutHook();
   const [previewScale, setPreviewScale] = useState<'fit' | '100' | '80'>('fit');
   const [twoSidedPrintState, setTwoSidedPrintState] = useState<{
     isOpen: boolean;
@@ -1697,7 +1704,7 @@ export function PrescriptionView({
           onClick={() => setIsPrintPreviewOpen(false)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl mx-auto flex flex-col h-[90vh] max-h-[90vh] overflow-hidden"
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl mx-auto flex flex-col h-[90vh] max-h-[90vh] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* رأس نافذة المعاينة */}
@@ -1780,6 +1787,23 @@ export function PrescriptionView({
                   </span>
                 </button>
 
+                {/* زر إعدادات الطباعة */}
+                <button
+                  type="button"
+                  onClick={() => setShowLayoutPanel((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                    showLayoutPanel
+                      ? 'bg-[#E3F5EE] border-[#0B7B5E] text-[#074C3A]'
+                      : 'bg-white border-slate-200 text-slate-600'
+                  }`}
+                >
+                  <Ruler className="w-3.5 h-3.5" />
+                  <span>{tr('إعدادات الطباعة', 'Layout Settings')}</span>
+                  {rxLayoutHook.isUsingTemp && (
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                  )}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1802,42 +1826,59 @@ export function PrescriptionView({
               </div>
             </div>
 
-            {/* منطقة عرض الورقة الفعلية مع المسطرة مع سكرول داخلي مرن وسلس ومستمر */}
-            <div
-              className="flex-1 min-h-0 overflow-y-scroll overscroll-contain bg-slate-200/90 p-4 sm:p-6 flex flex-col items-center gap-6"
-              style={{
-                scrollbarWidth: 'thin',
-                scrollbarColor: '#0B7B5E #E2E8F0',
-              }}
-            >
-              <div className="text-xs font-bold text-slate-700 bg-white/95 px-4 py-2 rounded-xl border border-slate-300 shadow-2xs text-center shrink-0">
-                {isAr ? (
-                  <>
-                    💡 نصيحة للتجربة العملية: اضغط <strong>&quot;طباعة الآن&quot;</strong> واطبع على{' '}
-                    <strong>ورقة بيضاء عادية A4</strong> (أو احفظها PDF) ثم ضع الورقة المطبوعة فوق الروشتة الأصلية أمام الإضاءة للتأكد 100% من تطابق السنتيمترات.
-                  </>
-                ) : (
-                  <>
-                    💡 Calibration tip: Click <strong>&quot;Print Now&quot;</strong> on plain{' '}
-                    <strong>A4 white paper</strong> (or Save as PDF), then hold it over the pre-printed Rx sheet against light to verify exact cm alignment.
-                  </>
-                )}
+            {/* الجسم: ورقة المعاينة + panel الإعدادات جنباً لجنب */}
+            <div className="flex-1 min-h-0 flex overflow-hidden">
+              {/* منطقة عرض الورقة */}
+              <div
+                className="flex-1 min-h-0 overflow-y-scroll overscroll-contain bg-slate-200/90 p-4 sm:p-6 flex flex-col items-center gap-6"
+                style={{ scrollbarWidth: 'thin', scrollbarColor: '#0B7B5E #E2E8F0' }}
+              >
+                <div className="text-xs font-bold text-slate-700 bg-white/95 px-4 py-2 rounded-xl border border-slate-300 shadow-2xs text-center shrink-0">
+                  {isAr ? (
+                    <>
+                      💡 نصيحة للتجربة العملية: اضغط <strong>&quot;طباعة الآن&quot;</strong> واطبع على{' '}
+                      <strong>ورقة بيضاء عادية A4</strong> (أو احفظها PDF) ثم ضع الورقة المطبوعة فوق الروشتة الأصلية أمام الإضاءة للتأكد 100% من تطابق السنتيمترات.
+                    </>
+                  ) : (
+                    <>
+                      💡 Calibration tip: Click <strong>&quot;Print Now&quot;</strong> on plain{' '}
+                      <strong>A4 white paper</strong> (or Save as PDF), then hold it over the pre-printed Rx sheet against light to verify exact cm alignment.
+                    </>
+                  )}
+                </div>
+
+                <div
+                  className="shadow-2xl rounded-sm border border-slate-400 bg-white transition-all duration-200 mb-20 origin-top shrink-0"
+                  style={{
+                    zoom: previewScale === 'fit' ? 0.72 : previewScale === '80' ? 0.82 : 1,
+                  }}
+                >
+                  <PrintablePrescriptionSlip
+                    examData={examData}
+                    patient={patient}
+                    doctor={doctor}
+                    printMode="plain"
+                    showGuides={showPrintGuides}
+                    layout={rxLayoutHook.layout}
+                  />
+                </div>
               </div>
 
-              <div
-                className="shadow-2xl rounded-sm border border-slate-400 bg-white transition-all duration-200 mb-20 origin-top shrink-0"
-                style={{
-                  zoom: previewScale === 'fit' ? 0.72 : previewScale === '80' ? 0.82 : 1,
-                }}
-              >
-                <PrintablePrescriptionSlip
-                  examData={examData}
-                  patient={patient}
-                  doctor={doctor}
-                  printMode="plain"
-                  showGuides={showPrintGuides}
-                />
-              </div>
+              {/* panel إعدادات الطباعة */}
+              {showLayoutPanel && (
+                <div className="w-72 shrink-0 border-r border-slate-200 overflow-hidden flex flex-col bg-white">
+                  <PrescriptionLayoutPanel
+                    layout={rxLayoutHook.layout}
+                    isUsingTemp={rxLayoutHook.isUsingTemp}
+                    onFieldChange={rxLayoutHook.setField}
+                    onSavePersistent={() => rxLayoutHook.savePersistent()}
+                    onStartOneTime={rxLayoutHook.startOneTime}
+                    onCancelOneTime={rxLayoutHook.cancelOneTime}
+                    onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
+                    onResetDefaults={rxLayoutHook.resetToDefaults}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1989,6 +2030,7 @@ export function PrintablePrescriptionSlip({
   showGuides = false,
   pageMode = 'all',
   fontScale = 100,
+  layout: layoutProp,
 }: {
   examData: EntExaminationData;
   patient: any;
@@ -1997,7 +2039,9 @@ export function PrintablePrescriptionSlip({
   showGuides?: boolean;
   pageMode?: 'all' | 'front' | 'back';
   fontScale?: number;
+  layout?: RxLayout;
 }) {
+  const L = layoutProp ?? DEFAULT_RX_LAYOUT;
   const items = examData.prescriptionItems || [];
 
   // تقسيم الأدوية: الوجه الأول يستوعب حتى 8 أدوية (من 10cm حتى 1.5cm من الأسفل)
@@ -2114,7 +2158,7 @@ export function PrintablePrescriptionSlip({
             max-height: 23.9cm !important;
             box-sizing: border-box !important;
             padding-bottom: 1.5cm !important;
-            padding-left: 3.5cm !important;
+            padding-left: ${L.drugPaddingLeft}cm !important;
             padding-right: 0 !important;
             margin: 0 !important;
             border: none !important;
@@ -2156,7 +2200,7 @@ export function PrintablePrescriptionSlip({
                 boxSizing: 'border-box',
                 paddingTop: isFirstPage ? '9.8cm' : '4.5cm',
                 paddingBottom: '1.5cm',
-                paddingLeft: '3.5cm',
+                paddingLeft: `${L.drugPaddingLeft}cm`,
                 paddingRight: '0',
                 pageBreakAfter: isLastRenderedPage ? 'avoid' : 'always',
                 breakAfter: isLastRenderedPage ? 'avoid' : 'page',
@@ -2243,11 +2287,12 @@ export function PrintablePrescriptionSlip({
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '5.65cm',
-                        right: '0.9cm',
-                        maxWidth: '4.45cm',
+                        top: `${L.nameTop}cm`,
+                        right: `${L.nameRight}cm`,
+                        maxWidth: `${L.nameMaxWidth}cm`,
+                        fontSize: `${L.nameFontSize}px`,
                       }}
-                      className="text-[12.5px] font-black text-black text-right leading-none whitespace-nowrap overflow-hidden text-ellipsis"
+                      className="font-black text-black text-right leading-none whitespace-nowrap overflow-hidden text-ellipsis"
                     >
                       {patientNameText}
                     </div>
@@ -2259,11 +2304,12 @@ export function PrintablePrescriptionSlip({
                       dir="rtl"
                       style={{
                         position: 'absolute',
-                        top: '5.67cm',
-                        left: '8.45cm',
+                        top: `${L.nameTop + 0.02}cm`,
+                        left: `${L.ageLeft}cm`,
                         width: '1.55cm',
+                        fontSize: `${L.ageFontSize}px`,
                       }}
-                      className="text-[11.5px] font-black text-black text-center leading-none whitespace-nowrap"
+                      className="font-black text-black text-center leading-none whitespace-nowrap"
                     >
                       {patientAgeText}
                     </div>
@@ -2276,10 +2322,11 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '5.65cm',
-                          left: '6.49cm',
+                          top: `${L.nameTop}cm`,
+                          left: `${L.dateYearLeft}cm`,
+                          fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
+                        className="font-bold text-black leading-none whitespace-nowrap"
                       >
                         {dateParts.year2Ar}
                       </div>
@@ -2287,11 +2334,12 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '5.65cm',
-                          left: '6.86cm',
+                          top: `${L.nameTop}cm`,
+                          left: `${L.dateMonthLeft}cm`,
                           width: '0.6cm',
+                          fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="text-[13.5px] font-bold text-black text-center leading-none whitespace-nowrap"
+                        className="font-bold text-black text-center leading-none whitespace-nowrap"
                       >
                         {dateParts.monthAr}
                       </div>
@@ -2299,11 +2347,12 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '5.65cm',
-                          left: '7.42cm',
+                          top: `${L.nameTop}cm`,
+                          left: `${L.dateDayLeft}cm`,
                           width: '0.6cm',
+                          fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="text-[13.5px] font-bold text-black text-center leading-none whitespace-nowrap"
+                        className="font-bold text-black text-center leading-none whitespace-nowrap"
                       >
                         {dateParts.dayAr}
                       </div>
@@ -2314,10 +2363,11 @@ export function PrintablePrescriptionSlip({
                         dir="ltr"
                         style={{
                           position: 'absolute',
-                          top: '5.65cm',
-                          left: '6.57cm',
+                          top: `${L.nameTop}cm`,
+                          left: `${L.dateYearLeft}cm`,
+                          fontSize: `${L.dateFontSize}px`,
                         }}
-                        className="text-[13.5px] font-bold text-black leading-none whitespace-nowrap"
+                        className="font-bold text-black leading-none whitespace-nowrap"
                       >
                         {dateParts.fallbackAr}
                       </div>
@@ -2330,10 +2380,11 @@ export function PrintablePrescriptionSlip({
                       dir="ltr"
                       style={{
                         position: 'absolute',
-                        top: '5.67cm',
-                        left: '2.1cm',
+                        top: `${L.nameTop + 0.02}cm`,
+                        left: `${L.codeLeft}cm`,
+                        fontSize: `${L.codeFontSize}px`,
                       }}
-                      className="text-xs sm:text-sm font-black font-mono text-black leading-none whitespace-nowrap"
+                      className="font-black font-mono text-black leading-none whitespace-nowrap"
                     >
                       {patientCodeText}
                     </div>
@@ -2345,13 +2396,14 @@ export function PrintablePrescriptionSlip({
                       dir="auto"
                       style={{
                         position: 'absolute',
-                        top: '6.98cm',
-                        left: '5.6cm',
+                        top: `${L.diagTop}cm`,
+                        left: `${L.diagLeft}cm`,
                         right: '0.6cm',
                         whiteSpace: 'normal',
                         wordBreak: 'break-word',
+                        fontSize: `${L.diagFontSize}px`,
                       }}
-                      className="text-[13px] font-black text-black leading-snug"
+                      className="font-black text-black leading-snug"
                     >
                       {examData.diagnosis.trim()}
                     </div>
@@ -2363,7 +2415,7 @@ export function PrintablePrescriptionSlip({
               {pageItems.length > 0 ? (
                 <div
                   style={{
-                    paddingRight: '1.2cm',
+                    paddingRight: `${L.drugPaddingRight}cm`,
                     zoom: fontScale && fontScale !== 100 ? `${fontScale}%` : undefined,
                   }}
                   dir="ltr"
@@ -2389,8 +2441,8 @@ export function PrintablePrescriptionSlip({
                           <div className="flex items-baseline gap-1.5 flex-wrap font-black text-black">
                             <span className="text-base font-black min-w-[10px] text-slate-900">•</span>
                             <span
-                              style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}
-                              className="text-[16px] tracking-wide font-bold italic text-blue-700"
+                              style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: `${L.drugFontSize}px` }}
+                              className="tracking-wide font-bold italic text-blue-700"
                             >
                               {item.drugName}
                             </span>

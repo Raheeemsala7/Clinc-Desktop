@@ -21,6 +21,8 @@ import {
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { setActiveHeaderPatient } from '@/shared/utils/active-patient-header';
 import { PrintablePrescriptionSlip } from '@/features/examination/components/prescription-view';
+import { usePrescriptionLayout } from '@/features/examination/hooks/use-prescription-layout';
+import { PrescriptionLayoutPanel } from '@/features/examination/components/prescription-layout-panel';
 import { PatientDetails, Patient } from '../types/patient';
 import { PatientHeroBanner } from './patient-hero-banner';
 import { PatientMetricCards } from './patient-metric-cards';
@@ -68,6 +70,10 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
 
   // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
   const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});
+
+  // إعدادات الطباعة
+  const rxLayoutHook = usePrescriptionLayout();
+  const [showLayoutPanel, setShowLayoutPanel] = useState(false);
 
   const toggleRxCollapse = (id: string) => {
     setCollapsedRxIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -502,9 +508,10 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
           dir={dir}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs print:static print:p-0 print:m-0 print:bg-white print:block"
         >
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden print:max-h-none print:border-none print:shadow-none print:rounded-none">
-            {/* Header - مخفي أثناء الطباعة */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 print:hidden">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden print:max-h-none print:border-none print:shadow-none print:rounded-none">
+
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50 print:hidden shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-[#E3F5EE] text-[#0B7B5E] flex items-center justify-center font-black text-lg">
                   ℞
@@ -519,28 +526,42 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewRx(null)}
-                className="w-8 h-8 rounded-xl bg-white border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-all cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {/* زر إعدادات الطباعة */}
+                <button
+                  type="button"
+                  onClick={() => setShowLayoutPanel((v) => !v)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                    showLayoutPanel
+                      ? 'bg-[#E3F5EE] border-[#0B7B5E] text-[#074C3A]'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>⚙️</span>
+                  <span>{tr('إعدادات الطباعة', 'Layout Settings')}</span>
+                  {rxLayoutHook.isUsingTemp && (
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPreviewRx(null); setShowLayoutPanel(false); }}
+                  className="w-8 h-8 rounded-xl bg-white border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Print Controls Bar - مخفي أثناء الطباعة */}
-            <div className="px-6 py-3 bg-[#F0FDF8] border-b border-[#D0E5DC] flex flex-wrap items-center justify-between gap-3 print:hidden">
+            {/* Controls Bar */}
+            <div className="px-6 py-3 bg-[#F0FDF8] border-b border-[#D0E5DC] flex flex-wrap items-center justify-between gap-3 print:hidden shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-600">
-                  {tr('نمط الطباعة:', 'Print Mode:')}
-                </span>
+                <span className="text-xs font-bold text-slate-600">{tr('نمط الطباعة:', 'Print Mode:')}</span>
                 <button
                   type="button"
                   onClick={() => setPreviewRx({ ...previewRx, mode: 'full' })}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    previewRx.mode === 'full'
-                      ? 'bg-[#0B7B5E] text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    previewRx.mode === 'full' ? 'bg-[#0B7B5E] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   {tr('كاملة (مع ترويسة العيادة)', 'Full (with clinic header)')}
@@ -549,40 +570,55 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                   type="button"
                   onClick={() => setPreviewRx({ ...previewRx, mode: 'plain' })}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    previewRx.mode === 'plain'
-                      ? 'bg-[#0B7B5E] text-white shadow-xs'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    previewRx.mode === 'plain' ? 'bg-[#0B7B5E] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   {tr('أدوية فقط (للورق الجاهز)', 'Medications only (pre-printed paper)')}
                 </button>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handlePrintSelectedRx(previewRx.mode)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-black text-xs shadow-md transition-all cursor-pointer"
-                >
-                  <Printer className="w-4 h-4 stroke-[2.5]" />
-                  <span>{tr('طباعة الروشتة الآن', 'Print Prescription Now')}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handlePrintSelectedRx(previewRx.mode)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-black text-xs shadow-md transition-all cursor-pointer"
+              >
+                <Printer className="w-4 h-4 stroke-[2.5]" />
+                <span>{tr('طباعة الروشتة الآن', 'Print Prescription Now')}</span>
+              </button>
             </div>
 
-            {/* Prescription Preview Sheet */}
-            <div className="p-6 overflow-y-auto flex-1 bg-slate-100/60 print:overflow-visible print:p-0 print:bg-white print:block">
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-2xl mx-auto print:border-none print:shadow-none print:p-0 print:max-w-none">
-                <PrintablePrescriptionSlip
-                  examData={previewExamData}
-                  patient={patient}
-                  doctor={{
-                    name: previewRx.rx.doctorName || tr('د. إسلام عبدالله كريمة', 'Dr. Eslam Abdallah Kareema'),
-                    phone: '01018566478',
-                  }}
-                  printMode={previewRx.mode}
-                />
+            {/* الجسم: معاينة + panel الإعدادات */}
+            <div className="flex-1 min-h-0 flex overflow-hidden print:block">
+              {/* Prescription Preview */}
+              <div className="flex-1 overflow-y-auto p-6 bg-slate-100/60 print:overflow-visible print:p-0 print:bg-white">
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-2xl mx-auto print:border-none print:shadow-none print:p-0 print:max-w-none">
+                  <PrintablePrescriptionSlip
+                    examData={previewExamData}
+                    patient={patient}
+                    doctor={{
+                      name: previewRx.rx.doctorName || tr('د. إسلام عبدالله كريمة', 'Dr. Eslam Abdallah Kareema'),
+                      phone: '01018566478',
+                    }}
+                    printMode={previewRx.mode}
+                    layout={rxLayoutHook.layout}
+                  />
+                </div>
               </div>
+
+              {/* Panel الإعدادات */}
+              {showLayoutPanel && (
+                <div className="w-72 shrink-0 border-r border-slate-200 overflow-hidden flex flex-col bg-white print:hidden">
+                  <PrescriptionLayoutPanel
+                    layout={rxLayoutHook.layout}
+                    isUsingTemp={rxLayoutHook.isUsingTemp}
+                    onFieldChange={rxLayoutHook.setField}
+                    onSavePersistent={() => rxLayoutHook.savePersistent()}
+                    onStartOneTime={rxLayoutHook.startOneTime}
+                    onCancelOneTime={rxLayoutHook.cancelOneTime}
+                    onPromoteToPersistent={rxLayoutHook.promoteOneTimeToPersistent}
+                    onResetDefaults={rxLayoutHook.resetToDefaults}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
