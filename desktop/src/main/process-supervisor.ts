@@ -299,7 +299,42 @@ export class ProcessSupervisor {
     return null;
   }
 
+  /**
+   * يتحقق إذا كان المنفذ محجوزاً من Windows (Hyper-V / WinNAT Dynamic Port Exclusion)
+   * ويحاول تحريره تلقائياً عبر إعادة تشغيل WinNAT
+   */
+  static async releaseWindowsPortExclusion(port: number): Promise<void> {
+    if (process.platform !== 'win32') return;
+    try {
+      const { execSync } = require('child_process');
+      // تحقق إذا كان المنفذ في نطاق محجوز
+      const ranges = execSync('netsh int ipv4 show excludedportrange protocol=tcp', {
+        encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const isExcluded = ranges.split('\n').some((line: string) => {
+        const m = line.trim().match(/(\d+)\s+(\d+)/);
+        if (!m) return false;
+        return port >= Number(m[1]) && port <= Number(m[2]);
+      });
+
+      if (!isExcluded) return; // المنفذ حر — لا شيء للعمل
+
+      supervisorLog(`⚠️ [SUPERVISOR] Port ${port} is in Windows excluded range. Attempting WinNAT restart...`);
+      execSync('net stop winnat', { stdio: 'ignore' });
+      await new Promise((r) => setTimeout(r, 800));
+      execSync('net start winnat', { stdio: 'ignore' });
+      await new Promise((r) => setTimeout(r, 500));
+      supervisorLog(`✅ [SUPERVISOR] WinNAT restarted — port ${port} should now be available.`);
+    } catch {
+      // silent — لو فشل (صلاحيات) نكمل بدون توقف
+      supervisorLog(`ℹ️ [SUPERVISOR] Could not auto-release port ${port} exclusion (may need admin). Continuing...`);
+    }
+  }
+
   static async startNextFrontend(projectRoot: string, apiUrl = 'http://127.0.0.1:4000/api/v1'): Promise<ChildProcess | null> {
+    // تحرير port 3000 من Windows Dynamic Port Exclusion (Hyper-V) إن لزم
+    await this.releaseWindowsPortExclusion(3000);
+
     const isAlreadyRunning = await this.waitForPort(3000, '127.0.0.1', 1000);
     if (isAlreadyRunning) {
       const healthy = await this.isHttpHealthy(3000, '/');
