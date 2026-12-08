@@ -44,6 +44,68 @@ const DEFAULT_DRUG_FORMS: Array<{ name: string; nameAr: string; defaultDose: str
 ];
 
 export class DrugsService {
+  /**
+   * إعادة حساب عدد مرات الصرف الحقيقي لكل دواء بناءً على أحدث نسخة روشتة لكل زيارة فقط
+   * (يمنع تضخم العداد الناتج عن الحفظ التلقائي أو تعديل نفس الزيارة عدة مرات)
+   */
+  static async recalculateAllUsageCounts(): Promise<void> {
+    const counts = await Prescription.aggregate([
+      { $sort: { versionNumber: -1, createdAt: -1 } },
+      {
+        $group: {
+          _id: { $ifNull: ['$visitId', '$_id'] },
+          items: { $first: '$items' },
+        },
+      },
+      { $unwind: '$items' },
+      {
+        $project: {
+          visitKey: '$_id',
+          drugKey: { $toLower: { $trim: { input: { $ifNull: ['$items.drugName', ''] } } } },
+        },
+      },
+      { $match: { drugKey: { $ne: '' } } },
+      // منع تكرار نفس الدواء أكثر من مرة داخل نفس الزيارة في العداد
+      {
+        $group: {
+          _id: { visitKey: '$visitKey', drugKey: '$drugKey' },
+        },
+      },
+      {
+        $group: {
+          _id: '$_id.drugKey',
+          realCount: { $sum: 1 },
+        },
+      },
+    ]);
+
+    const realCountMap = new Map<string, number>();
+    for (const row of counts) {
+      if (row._id) {
+        realCountMap.set(String(row._id).toLowerCase().trim(), row.realCount || 0);
+      }
+    }
+
+    const allDrugs = await Drug.find().select('_id name usageCount');
+    const ops: any[] = [];
+    for (const d of allDrugs) {
+      const key = (d.name || '').toLowerCase().trim();
+      const targetCount = realCountMap.get(key) ?? 0;
+      if ((d.usageCount || 0) !== targetCount) {
+        ops.push({
+          updateOne: {
+            filter: { _id: d._id },
+            update: { $set: { usageCount: targetCount } },
+          },
+        });
+      }
+    }
+
+    if (ops.length > 0) {
+      await Drug.bulkWrite(ops);
+    }
+  }
+
   static async searchDrugs(query = '', limit = 1000) {
     const filter: any = { isActive: true };
 
@@ -169,23 +231,39 @@ export class DrugsService {
       match.createdAt = { $gte: from, $lte: to };
     }
 
-    // 1. تجميع الأدوية الأكثر وصفاً من الروشتات الصادرة في هذه الفترة
-    const aggregated = await Prescription.aggregate([
-      { $match: match },
-      { $unwind: '$items' },
-      {
-        $group: {
-          _id: { $toLower: '$items.drugName' },
-          name: { $first: '$items.drugName' },
-          form: { $first: '$items.form' },
-          concentration: { $first: '$items.concentration' },
-          count: { $sum: 1 },
-          lastPrescribed: { $max: '$createdAt' },
+    // 1. تجميع الأدوية الأكثر وصفاً من أحدث نسخة روشتة لكل زيارة في هذه الفترة (بدون تكرار نسخ الحفظ التلقائي)
+    const [aggregated, distinctVisitsAgg] = await Promise.all([
+      Prescription.aggregate([
+        { $match: match },
+        { $sort: { versionNumber: -1, createdAt: -1 } },
+        {
+          $group: {
+            _id: { $ifNull: ['$visitId', '$_id'] },
+            items: { $first: '$items' },
+            createdAt: { $first: '$createdAt' },
+          },
         },
-      },
-      { $sort: { count: -1 } },
-      { $limit: 50 },
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: { $toLower: { $trim: { input: '$items.drugName' } } },
+            name: { $first: '$items.drugName' },
+            form: { $first: '$items.form' },
+            concentration: { $first: '$items.concentration' },
+            count: { $sum: 1 },
+            lastPrescribed: { $max: '$createdAt' },
+          },
+        },
+        { $sort: { count: -1 } },
+        { $limit: 50 },
+      ]),
+      Prescription.aggregate([
+        { $match: match },
+        { $group: { _id: { $ifNull: ['$visitId', '$_id'] } } },
+        { $count: 'total' },
+      ]),
     ]);
+    const totalDistinctPrescriptions = distinctVisitsAgg[0]?.total || 0;
 
     // 2. إذا لم يكن هناك روشتات في الفترة، نستعين بالأدوية الأكثر استخداماً المسجلة في قاعدة البيانات
     if (aggregated.length === 0) {
@@ -219,7 +297,7 @@ export class DrugsService {
       period: query.period || 'month',
       from: from?.toISOString(),
       to: to.toISOString(),
-      totalPrescriptions: await Prescription.countDocuments(match),
+      totalPrescriptions: totalDistinctPrescriptions,
       totalItemsPrescribed,
       items: aggregated.map((a) => ({
         name: a.name,

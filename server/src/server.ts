@@ -23,6 +23,7 @@ import app from './app';
 import { connectDB } from './db/connection';
 import { RealtimeService } from './realtime/socket.server';
 import { ensureSeedData } from './scripts/seed';
+import { DrugsService } from './services/drugs.service';
 import { verifyServerLicense } from './security/license-verifier';
 
 const PORT = Number(process.env.PORT) || 4000;
@@ -39,6 +40,9 @@ async function bootstrap() {
     console.log('✅ [DB] MongoDB connection established successfully.');
 
     await ensureSeedData();
+    await DrugsService.recalculateAllUsageCounts().catch((err) =>
+      console.warn('⚠️ [INIT] Usage count sync warning:', err)
+    );
 
     const httpServer = http.createServer(app);
     RealtimeService.initialize(httpServer);

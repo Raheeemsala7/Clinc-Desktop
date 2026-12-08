@@ -2,6 +2,7 @@ import { Visit, Patient, Prescription, Drug, Appointment } from '../models';
 import { NotFoundError, ConflictError, BadRequestError } from '../utils/errors';
 import { logAudit } from '../utils/audit';
 import { RealtimeService } from '../realtime/socket.server';
+import { DrugsService } from './drugs.service';
 
 export class VisitsService {
   static async getVisitById(id: string, actorId: string) {
@@ -266,7 +267,6 @@ export class VisitsService {
     }
 
     const latest = await Prescription.findOne({ visitId: visit.id }).sort({ versionNumber: -1 });
-    const versionNumber = (latest?.versionNumber || 0) + 1;
 
     const formattedItems = validItems.map((item: any, idx: number) => ({
       drugName: item.drugName.trim(),
@@ -278,6 +278,31 @@ export class VisitsService {
       instructions: item.instructions?.trim() || null,
       sortOrder: item.sortOrder ?? idx,
     }));
+
+    const normalizeRxSnapshot = (rxNotes: any, rxItems: any[]) =>
+      JSON.stringify({
+        notes: (rxNotes || '').toString().trim(),
+        items: (rxItems || []).map((it: any) => ({
+          drugName: (it.drugName || '').toString().trim(),
+          form: (it.form || '').toString().trim(),
+          concentration: (it.concentration || '').toString().trim(),
+          dose: (it.dose || '').toString().trim(),
+          frequency: (it.frequency || '').toString().trim(),
+          duration: (it.duration || '').toString().trim(),
+          instructions: (it.instructions || '').toString().trim(),
+        })),
+      });
+
+    // إذا لم يتغير محتوى الروشتة عن آخر نسخة محفوظة لنفس الزيارة (مثلاً عند الحفظ التلقائي)، نعيد نفس النسخة ولا نضخم العداد
+    if (
+      latest &&
+      normalizeRxSnapshot(latest.notes, latest.items || []) ===
+        normalizeRxSnapshot(notes, formattedItems)
+    ) {
+      return latest.toJSON();
+    }
+
+    const versionNumber = (latest?.versionNumber || 0) + 1;
 
     const prescription = await Prescription.create({
       visitId: visit.id,
@@ -293,11 +318,11 @@ export class VisitsService {
     await Promise.all(
       formattedItems.map((item: any) => {
         const drugName = item.drugName.trim();
+        const escapedDrug = drugName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return Drug.findOneAndUpdate(
-          { name: drugName },
+          { name: { $regex: `^${escapedDrug}$`, $options: 'i' } },
           {
-            $inc: { usageCount: 1 },
-            $setOnInsert: { name: drugName },
+            $setOnInsert: { name: drugName, usageCount: 0 },
             $set: {
               isActive: true,
               ...(item.form ? { form: item.form } : {}),
@@ -311,6 +336,11 @@ export class VisitsService {
           { upsert: true, new: true },
         );
       }),
+    );
+
+    // مزامنة عداد مرات الصرف الفعلي بعد التعديل (مرة واحدة لكل زيارة)
+    await DrugsService.recalculateAllUsageCounts().catch((e) =>
+      console.warn('recalculateAllUsageCounts warning:', e),
     );
 
     await logAudit({
@@ -416,16 +446,32 @@ export class VisitsService {
       { notes: rxTokenRegex },
     ];
 
-    // 1. البحث في الروشتات والأدوية
-    const rxFilter: Record<string, any> = { ...createdAtFilter };
+    // 1. البحث في الروشتات والأدوية (نأخذ أحدث نسخة روشتة فقط لكل زيارة قبل الفلترة والحد حتى لا تستهلك نسخ الحفظ التلقائي الحد الأقصى)
+    const rxSearchCriteria: Record<string, any> = {};
     if (tokenRegexes.length === 1) {
-      rxFilter.$or = buildRxOr(tokenRegexes[0]);
+      rxSearchCriteria.$or = buildRxOr(tokenRegexes[0]);
     } else if (tokenRegexes.length > 1) {
-      rxFilter.$and = tokenRegexes.map((tr) => ({ $or: buildRxOr(tr) }));
+      rxSearchCriteria.$and = tokenRegexes.map((tr) => ({ $or: buildRxOr(tr) }));
     }
-    const matchingPrescriptions = await Prescription.find(rxFilter)
-      .sort({ createdAt: -1 })
-      .limit(300);
+    const rxPipeline: any[] = [];
+    if (Object.keys(createdAtFilter).length > 0) {
+      rxPipeline.push({ $match: createdAtFilter });
+    }
+    rxPipeline.push(
+      { $sort: { versionNumber: -1, createdAt: -1 } },
+      {
+        $group: {
+          _id: { $ifNull: ['$visitId', '$_id'] },
+          doc: { $first: '$$ROOT' },
+        },
+      },
+      { $replaceRoot: { newRoot: '$doc' } },
+    );
+    if (Object.keys(rxSearchCriteria).length > 0) {
+      rxPipeline.push({ $match: rxSearchCriteria });
+    }
+    rxPipeline.push({ $sort: { createdAt: -1 } }, { $limit: 500 });
+    const matchingPrescriptions = await Prescription.aggregate(rxPipeline);
 
     const buildVisitOr = (vTokenRegex: RegExp) => [
       { complaint: vTokenRegex },
@@ -643,7 +689,8 @@ export class VisitsService {
       // المفتاح الموحّد: visitId دايماً — نستخدم apptIdToVisitId للتحويل لو الـ visitId مش موجود مباشرة
       const canonicalVisitId = rx.visitId
         || (rx.appointmentId ? apptIdToVisitId.get(rx.appointmentId) : undefined)
-        || rx.id;
+        || rx.id
+        || (rx._id ? rx._id.toString() : undefined);
       const rxVisitKey = canonicalVisitId;
 
       // نكتفي بأحدث نسخة من روشتة نفس الزيارة لتجنب تكرار الأدوية
