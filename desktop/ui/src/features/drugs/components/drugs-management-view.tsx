@@ -128,14 +128,22 @@ export function DrugsManagementView() {
   }, [customForms, formsSearchQuery]);
 
   const allFormOptions = useMemo(() => {
-    const base = [...FORM_OPTIONS];
-    customForms.forEach((cf) => {
-      if (!base.includes(cf.name)) {
-        base.push(cf.name);
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const addOption = (val?: string) => {
+      const clean = (val || '').trim();
+      if (!clean) return;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        result.push(clean);
       }
-    });
-    return base;
-  }, [customForms]);
+    };
+    FORM_OPTIONS.forEach(addOption);
+    customForms.forEach((cf) => addOption(cf.name));
+    if (modalForm.form) addOption(modalForm.form);
+    return result;
+  }, [customForms, modalForm.form]);
 
   const handleOpenAddFormModal = () => {
     setEditingForm(null);
@@ -174,6 +182,7 @@ export function DrugsManagementView() {
       if (res.ok) {
         toast.success(tr(`✓ تم حذف "${form.name}" بنجاح`, `✓ Deleted "${form.name}" successfully`));
         fetchCustomForms();
+        window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
       } else {
         toast.error(tr('تعذر حذف الشكل الدوائي', 'Failed to delete dosage form'));
       }
@@ -232,6 +241,9 @@ export function DrugsManagementView() {
         setEditingForm(null);
         setIsAddFormModalOpen(false);
         fetchCustomForms();
+        fetchDrugs();
+        window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
+        window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
       } else {
         toast.error(tr('تعذر حفظ الشكل الدوائي', 'Failed to save dosage form'));
       }
@@ -268,6 +280,16 @@ export function DrugsManagementView() {
   useEffect(() => {
     fetchDrugs();
     fetchCustomForms();
+    const handleSync = () => {
+      fetchDrugs();
+      fetchCustomForms();
+    };
+    window.addEventListener('clinic:drugs-updated', handleSync);
+    window.addEventListener('clinic:drug-forms-updated', fetchCustomForms);
+    return () => {
+      window.removeEventListener('clinic:drugs-updated', handleSync);
+      window.removeEventListener('clinic:drug-forms-updated', fetchCustomForms);
+    };
   }, []);
 
   // 2. Fetch Drug Analytics
@@ -1255,10 +1277,17 @@ export function DrugsManagementView() {
                     value={modalForm.form}
                     onChange={(e) => {
                       const newForm = e.target.value;
+                      const matchedCustom = customForms.find(
+                        (cf) => cf.name.toLowerCase() === newForm.toLowerCase()
+                      );
                       setModalForm((prev) => ({
                         ...prev,
                         form: newForm,
-                        dose: adaptDoseToNewForm(prev.dose, newForm),
+                        dose:
+                          matchedCustom?.defaultDose?.trim() &&
+                          (!prev.dose.trim() || matchedCustom.isCustom || !/2|قرصين|كبسولتين|ملعقتين|مرتين|حقنتين|بختين|نقطتين|كيسين|نصف/.test(prev.dose))
+                            ? matchedCustom.defaultDose.trim()
+                            : adaptDoseToNewForm(prev.dose, newForm),
                       }));
                     }}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E] cursor-pointer"

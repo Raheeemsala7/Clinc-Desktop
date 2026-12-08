@@ -390,6 +390,9 @@ export function EntExaminationForm({
             minute: '2-digit',
           })
         );
+        if (activeTab === 'prescription' && examData.prescriptionItems?.some((it) => it.drugName?.trim())) {
+          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+        }
         return true;
       } else {
         if (showToast) toast.error(res.message || tr('فشل حفظ الكشف', 'Failed to save examination'));

@@ -391,6 +391,9 @@ export class DrugsService {
       defaultInstructions?: string;
     }
   ) {
+    const existing = await DrugForm.findById(id);
+    if (!existing) return null;
+
     const updateData: any = {};
     if (dto.name !== undefined) updateData.name = dto.name.trim();
     if (dto.nameAr !== undefined) updateData.nameAr = dto.nameAr.trim();
@@ -399,6 +402,14 @@ export class DrugsService {
 
     const form = await DrugForm.findByIdAndUpdate(id, { $set: updateData }, { new: true });
     if (!form) return null;
+
+    // إذا تم تعديل اسم الشكل الدوائي، نحدّث جميع الأدوية المرتبطة بالاسم القديم تلقائياً
+    if (updateData.name && existing.name && updateData.name !== existing.name) {
+      await Drug.updateMany(
+        { form: existing.name },
+        { $set: { form: updateData.name } }
+      );
+    }
 
     return {
       id: form.id,

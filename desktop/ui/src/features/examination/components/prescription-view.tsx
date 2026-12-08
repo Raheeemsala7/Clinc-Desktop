@@ -209,6 +209,7 @@ export function PrescriptionView({
   const [drugSearchQuery, setDrugSearchQuery] = useState('');
   const [activeDropdownRowId, setActiveDropdownRowId] = useState<string | null>(null);
   const [activeFormRowId, setActiveFormRowId] = useState<string | null>(null);
+  const [isFormSearchFiltering, setIsFormSearchFiltering] = useState(false);
   const [expandedManualEditRows, setExpandedManualEditRows] = useState<Record<string, boolean>>({});
   const [showShortcutHelp, setShowShortcutHelp] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -434,6 +435,9 @@ export function PrescriptionView({
               },
             ]);
           }
+        if (resData?.payload || resData) {
+          window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
+        }
         })
         .catch(() => {});
 
@@ -489,12 +493,14 @@ export function PrescriptionView({
       if (!target) return;
       if (!target.closest('[data-combobox-root]')) {
         setActiveFormRowId(null);
+        setIsFormSearchFiltering(false);
         setActiveDropdownRowId(null);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveFormRowId(null);
+        setIsFormSearchFiltering(false);
         setActiveDropdownRowId(null);
       }
     };
@@ -587,31 +593,33 @@ export function PrescriptionView({
     return combined.filter((x) => !deletedSuggestions.dose.includes(x));
   };
 
-  // 1. جلب الأدوية وأشكال الأدوية المسجلة مسبقاً من الخادم
+  // 1. جلب الأدوية وأشكال الأدوية المسجلة مسبقاً من الخادم والمزامنة الفورية مع التعديلات
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/drugs/forms')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isMounted || !data) return;
-        const list = Array.isArray(data.payload)
-          ? data.payload
-          : Array.isArray(data)
-          ? data
-          : [];
-        if (list.length > 0) {
-          setDbForms(
-            list.map((f: any) => ({
-              id: f.id || f.name,
-              labelEn: f.name,
-              labelAr: f.nameAr,
-              defaultDose: f.defaultDose || '',
-              isCustom: Boolean(f.isCustom),
-            }))
-          );
-        }
-      })
-      .catch(() => {});
+    const fetchDrugForms = () => {
+      fetch('/api/drugs/forms')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!isMounted || !data) return;
+          const list = Array.isArray(data.payload)
+            ? data.payload
+            : Array.isArray(data)
+            ? data
+            : [];
+          if (list.length > 0) {
+            setDbForms(
+              list.map((f: any) => ({
+                id: f.id || f.name,
+                labelEn: f.name,
+                labelAr: f.nameAr,
+                defaultDose: f.defaultDose || '',
+                isCustom: Boolean(f.isCustom),
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    };
 
     const fetchSavedDrugs = () => {
       fetch('/api/drugs?limit=1000')
@@ -642,11 +650,21 @@ export function PrescriptionView({
         .catch((e) => console.warn('Failed to load saved drugs', e));
     };
 
+    const handleWindowFocus = () => {
+      fetchDrugForms();
+      fetchSavedDrugs();
+    };
+
+    fetchDrugForms();
     fetchSavedDrugs();
     window.addEventListener('clinic:drugs-updated', fetchSavedDrugs);
+    window.addEventListener('clinic:drug-forms-updated', fetchDrugForms);
+    window.addEventListener('focus', handleWindowFocus);
     return () => {
       isMounted = false;
       window.removeEventListener('clinic:drugs-updated', fetchSavedDrugs);
+      window.removeEventListener('clinic:drug-forms-updated', fetchDrugForms);
+      window.removeEventListener('focus', handleWindowFocus);
     };
   }, []);
 
@@ -715,16 +733,20 @@ export function PrescriptionView({
   };
 
   // 6. اختيار شكل دواء جديد مع تحديث وحدة الجرعة تلقائياً وفوراً
-  const handleSelectFormForRow = (itemId: string, newForm: string) => {
-    const currentItem = items.find((it) => it.id === itemId);
+  const resolveNextDoseForForm = (currentDose: string | undefined, newForm: string) => {
     const matchedForm = allDrugForms.find(
       (f) => f.labelEn.toLowerCase() === newForm.toLowerCase() || f.id.toLowerCase() === newForm.toLowerCase()
     );
-    const nextDose =
-      matchedForm?.defaultDose && matchedForm.defaultDose.trim()
-        ? matchedForm.defaultDose.trim()
-        : adaptDoseToNewForm(currentItem?.dose, newForm);
+    const hasSpecificCount = Boolean(
+      currentDose && /2|قرصين|كبسولتين|ملعقتين|مرتين|حقنتين|بختين|نقطتين|كيسين|نصف/.test(currentDose)
+    );
+    if (matchedForm?.defaultDose && matchedForm.defaultDose.trim() && (!hasSpecificCount || matchedForm.isCustom || !currentDose?.trim())) {
+      return matchedForm.defaultDose.trim();
+    }
+    return adaptDoseToNewForm(currentDose, newForm);
+  };
 
+  const handleSelectFormForRow = (itemId: string, newForm: string) => {
     onChange((prev) => ({
       ...prev,
       prescriptionItems: (prev.prescriptionItems || []).map((it) =>
@@ -732,12 +754,13 @@ export function PrescriptionView({
           ? {
               ...it,
               form: newForm,
-              dose: nextDose,
+              dose: resolveNextDoseForForm(it.dose, newForm),
             }
           : it
       ),
     }));
     setActiveFormRowId(null);
+    setIsFormSearchFiltering(false);
   };
 
   const addItem = () => {
@@ -1210,24 +1233,48 @@ export function PrescriptionView({
                     <input
                       type="text"
                       value={item.form || ''}
-                      onFocus={() => setActiveFormRowId(item.id)}
+                      onFocus={() => {
+                        setActiveFormRowId(item.id);
+                        setIsFormSearchFiltering(false);
+                      }}
                       onChange={(e) => {
                         const newForm = e.target.value;
-                        updateItem(item.id, 'form', newForm);
-                        if (newForm.trim()) {
-                          const adapted = adaptDoseToNewForm(item.dose, newForm);
-                          if (adapted && adapted !== item.dose) {
-                            updateItem(item.id, 'dose', adapted);
-                          }
-                        }
+                        const trimmed = newForm.trim();
+                        const matchedForm = trimmed
+                          ? allDrugForms.find(
+                              (f) =>
+                                f.labelEn.toLowerCase() === trimmed.toLowerCase() ||
+                                f.id.toLowerCase() === trimmed.toLowerCase() ||
+                                f.labelAr.trim() === trimmed
+                            )
+                          : undefined;
+                        const resolvedFormName = matchedForm ? matchedForm.labelEn : newForm;
+                        onChange((prev) => ({
+                          ...prev,
+                          prescriptionItems: (prev.prescriptionItems || []).map((it) => {
+                            if (it.id !== item.id) return it;
+                            const nextDose = matchedForm
+                              ? resolveNextDoseForForm(it.dose, resolvedFormName)
+                              : it.dose;
+                            return {
+                              ...it,
+                              form: resolvedFormName,
+                              dose: nextDose || it.dose,
+                            };
+                          }),
+                        }));
                         setActiveFormRowId(item.id);
+                        setIsFormSearchFiltering(true);
                       }}
                       placeholder={tr('الشكل (Tablet...)', 'Form (Tablet...)')}
                       className="w-full h-10 ps-3 pe-7 rounded-xl border border-slate-200 bg-white text-sm font-bold text-black focus:outline-none focus:border-[#0B7B5E]"
                     />
                     <button
                       type="button"
-                      onClick={() => setActiveFormRowId(activeFormRowId === item.id ? null : item.id)}
+                      onClick={() => {
+                        setIsFormSearchFiltering(false);
+                        setActiveFormRowId(activeFormRowId === item.id ? null : item.id);
+                      }}
                       className="absolute end-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       <ChevronDown className="w-3.5 h-3.5" />
@@ -1238,6 +1285,7 @@ export function PrescriptionView({
                       <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 max-h-56 overflow-y-auto divide-y divide-slate-100 animate-in fade-in-50">
                         {allDrugForms
                           .filter((f) => {
+                            if (!isFormSearchFiltering) return true;
                             const q = (item.form || '').toLowerCase().trim();
                             if (!q) return true;
                             return (
@@ -1246,10 +1294,14 @@ export function PrescriptionView({
                               f.id.toLowerCase().includes(q)
                             );
                           })
-                          .map((f) => (
+                          .map((f) => {
+                            const isCurrent = (item.form || '').toLowerCase() === f.labelEn.toLowerCase() || (item.form || '').toLowerCase() === f.id.toLowerCase();
+                            return (
                             <div
                               key={f.id}
-                              className="px-3 py-1.5 hover:bg-[#E3F5EE] flex items-center justify-between gap-2 cursor-pointer transition-colors text-xs"
+                              className={`px-3 py-1.5 hover:bg-[#E3F5EE] flex items-center justify-between gap-2 cursor-pointer transition-colors text-xs ${
+                                isCurrent ? 'bg-emerald-50' : ''
+                              }`}
                               onMouseDown={(e) => {
                                 e.preventDefault();
                                 handleSelectFormForRow(item.id, f.labelEn);
@@ -1260,7 +1312,8 @@ export function PrescriptionView({
                                 {f.labelAr}
                               </span>
                             </div>
-                          ))}
+                            );
+                          })}
                         <div
                           className="px-3 py-1.5 bg-slate-50 text-[10px] text-slate-400 font-medium text-center cursor-pointer hover:bg-slate-100"
                           onMouseDown={(e) => {

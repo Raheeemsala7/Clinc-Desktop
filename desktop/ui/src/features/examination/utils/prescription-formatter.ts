@@ -42,7 +42,17 @@ export function formatDose(rawDose?: string, form?: string): string {
     );
     if (match) {
       num = parseFloat(match[1]);
-    } else {
+    } else if (
+      !/[\u0600-\u06FF]/.test(cleanStr) ||
+      (!cleanStr.includes('مل') &&
+        !cleanStr.includes('دقيق') &&
+        !cleanStr.includes('ساع') &&
+        !cleanStr.includes('مضمض') &&
+        !cleanStr.includes('غرغر') &&
+        !cleanStr.includes('دهان') &&
+        !cleanStr.includes('فرو') &&
+        !cleanStr.includes('بشر'))
+    ) {
       const anyNum = cleanStr.match(/([0-9.]+)/);
       if (anyNum) {
         num = parseFloat(anyNum[1]);
@@ -531,7 +541,59 @@ export function adaptDoseToNewForm(currentDose?: string, newForm?: string): stri
     return 'لصقة واحدة موضعية تُغير يومياً';
   }
 
-  // 11. التحويل من موضعي/شراب/حقن/مضمضة إلى أقراص:
+  // 10.5 التحويل إلى حقن / أمبول / فيال:
+  if (
+    normForm.includes('injection') ||
+    normForm.includes('ampoule') ||
+    normForm.includes('vial') ||
+    normForm.includes('حقن') ||
+    normForm.includes('أمبول') ||
+    normForm.includes('امبول') ||
+    normForm.includes('فيال')
+  ) {
+    if (/نصف/.test(clean)) return 'نصف أمبول';
+    if (/(^|\s)(2|قرصين|كبسولتين|حقنتين|أمبولين|مرتين)(\s|$)/.test(clean)) return 'حقنتين';
+    return 'حقنة واحدة';
+  }
+
+  // 10.6 التحويل إلى لبوس:
+  if (normForm.includes('suppository') || normForm.includes('لبوس')) {
+    if (/(^|\s)(2|قرصين|كبسولتين|لبوستين)(\s|$)/.test(clean)) return '2 لبوسة';
+    return 'لبوسة واحدة';
+  }
+
+  // 10.7 التحويل إلى أكياس / فوار / مسحوق:
+  if (
+    normForm.includes('sachet') ||
+    normForm.includes('powder') ||
+    normForm.includes('granules') ||
+    normForm.includes('أكياس') ||
+    normForm.includes('اكياس') ||
+    normForm.includes('فوار') ||
+    normForm.includes('مسحوق')
+  ) {
+    if (/نصف/.test(clean)) return 'نصف كيس في ربع كوب ماء';
+    if (/(^|\s)(2|قرصين|كبسولتين|كيسين)(\s|$)/.test(clean)) return 'كيسين';
+    return 'كيس واحد في نصف كوب ماء';
+  }
+
+  // 10.8 التحويل إلى أقراص استحلاب:
+  if (normForm.includes('lozenge') || normForm.includes('استحلاب')) {
+    if (/(^|\s)(2|قرصين|كبسولتين)(\s|$)/.test(clean)) return '2 قرص استحلاب';
+    return 'قرص استحلاب واحد';
+  }
+
+  // 10.9 التحويل إلى جلسات استنشاق / غسول تنظيف الأنف:
+  if (normForm.includes('nebulizer') || normForm.includes('inhalation') || normForm.includes('جلسات')) {
+    return normForm.includes('nebulizer')
+      ? 'أمبول واحد بجهاز الاستنشاق'
+      : 'جلسة استنشاق واحدة';
+  }
+  if (normForm.includes('nasal wash') || normForm.includes('تنظيف الأنف') || normForm.includes('تشطيف')) {
+    return 'غسيل وتشطيف الأنف بالمحلول';
+  }
+
+  // 11. التحويل من موضعي/شراب/حقن/مضمضة/كبسولات إلى أقراص:
   if (normForm.includes('tablet') || normForm.includes('قرص') || normForm.includes('أقراص') || normForm === 'odt' || normForm === 'odf') {
     if (
       clean.includes('دهان') ||
@@ -542,12 +604,20 @@ export function adaptDoseToNewForm(currentDose?: string, newForm?: string): stri
       clean.includes('سم') ||
       clean.includes('نقط') ||
       clean.includes('بخة') ||
+      clean.includes('بخات') ||
       clean.includes('حقن') ||
+      clean.includes('أمبول') ||
+      clean.includes('لبوس') ||
+      clean.includes('كيس') ||
+      clean.includes('كبسول') ||
       clean.includes('غسيل') ||
       clean.includes('قطرات') ||
+      clean.includes('لصق') ||
+      clean.includes('استحلاب') ||
+      clean.includes('استنشاق') ||
       clean.includes('جل')
     ) {
-      if (/2|قرصين|ملعقتين|مرتين/.test(clean)) return 'قرصين';
+      if (/2|قرصين|كبسولتين|ملعقتين|مرتين|حقنتين|بختين|نقطتين|كيسين/.test(clean)) return 'قرصين';
       if (/نصف/.test(clean)) return 'نصف قرص';
       return 'قرص واحد';
     }
@@ -564,46 +634,63 @@ export function adaptDoseToNewForm(currentDose?: string, newForm?: string): stri
       clean.includes('سم') ||
       clean.includes('نقط') ||
       clean.includes('بخة') ||
+      clean.includes('بخات') ||
       clean.includes('حقن') ||
+      clean.includes('أمبول') ||
+      clean.includes('لبوس') ||
+      clean.includes('كيس') ||
+      clean.includes('قرص') ||
+      clean.includes('أقراص') ||
       clean.includes('غسيل') ||
       clean.includes('جل')
     ) {
-      if (/2|كبسولتين|قرصين|مرتين/.test(clean)) return 'كبسولتين';
+      if (/2|كبسولتين|قرصين|ملعقتين|مرتين|حقنتين/.test(clean)) return 'كبسولتين';
       return '1 كبسولة';
     }
   }
 
-  // 13. التحويل إلى شراب أو معلق:
-  if (normForm.includes('syrup') || normForm.includes('suspension') || normForm.includes('شراب') || normForm.includes('معلق')) {
+  // 13. التحويل إلى شراب أو معلق أو محلول فموي:
+  if (
+    normForm.includes('syrup') ||
+    normForm.includes('suspension') ||
+    normForm.includes('solution') ||
+    normForm.includes('شراب') ||
+    normForm.includes('معلق') ||
+    normForm.includes('محلول')
+  ) {
     if (/2|قرصين|كبسولتين/.test(clean)) return '2 ملعقة كبيرة';
-    return '1 ملعقة كبيرة (10 سم)';
+    return '5 سم (ملعقة صغيرة)';
   }
 
   // 14. التحويل إلى بخاخ:
-  if (normForm.includes('spray') || normForm.includes('بخاخ')) {
+  if (normForm.includes('spray') || normForm.includes('inhaler') || normForm.includes('بخاخ')) {
     if (normForm.includes('scalp') || normForm.includes('فروة') || normForm.includes('شعر')) {
       return '6 بخات على الفروة الجافة';
     }
     if (normForm.includes('oral') || normForm.includes('فم') || normForm.includes('حلق')) {
       return 'بختين بالفم والحلق';
     }
-    if (normForm.includes('nasal') || normForm.includes('أنف')) {
+    if (normForm.includes('nasal') || normForm.includes('أنف') || normForm.includes('انف')) {
       return 'بخة واحدة في كل فتحة أنف';
+    }
+    if (normForm.includes('inhaler') || normForm.includes('استنشاق')) {
+      return 'بختين استنشاق';
     }
     return 'بخة واحدة';
   }
 
   // 15. التحويل إلى نقط:
-  if (normForm.includes('drops') || normForm.includes('نقط') || normForm.includes('قطرة')) {
+  if (normForm.includes('drops') || normForm.includes('drop') || normForm.includes('نقط') || normForm.includes('قطرة')) {
     if (normForm.includes('eye') || normForm.includes('عين')) return 'نقطة واحدة بالعين المصابة';
-    if (normForm.includes('ear') || normForm.includes('أذن')) return '3 نقط بالأذن المصابة';
+    if (normForm.includes('ear') || normForm.includes('أذن') || normForm.includes('اذن')) return '3 نقط بالأذن المصابة';
+    if (normForm.includes('nasal') || normForm.includes('أنف') || normForm.includes('انف')) return 'نقطتين في كل فتحة أنف';
     if (normForm.includes('oral') || normForm.includes('فم')) return '5 نقط بالفم';
     return '3 نقط';
   }
 
-  // استخدام المفسر القياسي formatDose
+  // استخدام المفسر القياسي formatDose إذا كان النص رقماً أو قابلاً للتحويل، وإلا العودة للجرعة الافتراضية للشكل الجديد
   const formatted = formatDose(clean, newForm);
-  if (formatted && formatted.trim()) {
+  if (formatted && formatted.trim() && formatted.trim() !== clean) {
     return formatted;
   }
 
