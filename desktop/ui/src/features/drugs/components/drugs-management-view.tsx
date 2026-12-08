@@ -495,7 +495,14 @@ export function DrugsManagementView() {
   // Shortcut parsing inside modal
   const handleShortcutEnter = () => {
     if (!modalForm.shortcutInput.trim()) return;
-    const parsed = parseDoseShortcut(modalForm.shortcutInput, modalForm.form);
+    const matchedForm = customForms.find(
+      (cf) => cf.name.toLowerCase() === (modalForm.form || '').toLowerCase()
+    );
+    const parsed = parseDoseShortcut(
+      modalForm.shortcutInput,
+      modalForm.form,
+      matchedForm?.defaultDose
+    );
     if (parsed) {
       setModalForm((prev) => ({
         ...prev,
@@ -1283,11 +1290,9 @@ export function DrugsManagementView() {
                       setModalForm((prev) => ({
                         ...prev,
                         form: newForm,
-                        dose:
-                          matchedCustom?.defaultDose?.trim() &&
-                          (!prev.dose.trim() || matchedCustom.isCustom || !/2|قرصين|كبسولتين|ملعقتين|مرتين|حقنتين|بختين|نقطتين|كيسين|نصف/.test(prev.dose))
-                            ? matchedCustom.defaultDose.trim()
-                            : adaptDoseToNewForm(prev.dose, newForm),
+                        dose: matchedCustom?.defaultDose?.trim()
+                          ? matchedCustom.defaultDose.trim()
+                          : adaptDoseToNewForm(prev.dose, newForm),
                       }));
                     }}
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E] cursor-pointer"

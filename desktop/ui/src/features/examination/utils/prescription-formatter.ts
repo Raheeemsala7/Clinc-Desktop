@@ -16,6 +16,11 @@ export function formatDose(rawDose?: string, form?: string): string {
   // 1. تحويل الأرقام المشرقية للعربية القياسية
   const cleanStr = trimmed.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
 
+  // الحفاظ على الصياغات الكمية الصريحة بالسم/المل كما كتبها الطبيب أو كما حددها في إعدادات النوع الدوائي (مثل: 5 سم، 2.5 مل)
+  if (/^[0-9.]+\s*(سم|مل|ملي)(\s*\(.*\))?$/i.test(cleanStr)) {
+    return trimmed;
+  }
+
   // 2. هل النص يحتوي على رقم أو تعبير كمي معروف يمكن تحويله؟
   let num: number | null = null;
   let isHalf = false;
@@ -999,7 +1004,11 @@ export interface ParsedDoseShortcut {
  * مثال: 1/1/10/~ => قرص واحد مساءً قبل النوم مباشرة • مرة واحدة في اليوم • لمدة 10 أيام
  * مثال: 1/2/5/120 => قرص واحد بعد الأكل بساعتين • مرتين في اليوم • لمدة 5 أيام
  */
-export function parseDoseShortcut(rawShortcut?: string, form?: string): ParsedDoseShortcut | null {
+export function parseDoseShortcut(
+  rawShortcut?: string,
+  form?: string,
+  formDefaultDose?: string
+): ParsedDoseShortcut | null {
   if (!rawShortcut) return null;
 
   // تحويل الأرقام المشرقية
@@ -1066,16 +1075,25 @@ export function parseDoseShortcut(rawShortcut?: string, form?: string): ParsedDo
 
   if (!rawD || !rawF) return null;
 
-  // 1. ترجمة الجرعة
-  let dose = formatDose(rawD, form);
-  if (!dose) {
-    dose = rawD;
-  }
-  const normalizedForm = (form || '').toLowerCase();
-  if (rawD === '1' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
-    dose = 'قرص واحد';
-  } else if (rawD === '2' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
-    dose = 'قرصين';
+  // 1. ترجمة الجرعة (مع احترام الجرعة الافتراضية المخصصة للنوع الدوائي مثل: 5 سم لـ Suspension)
+  const cleanDefaultDose = formDefaultDose?.trim();
+  const numericDefaultMatch = cleanDefaultDose?.match(/^([0-9.]+)\s*(سم|مل|ملي)$/);
+  const rawNum = parseFloat(rawD);
+  let dose = '';
+
+  if (cleanDefaultDose && rawD === '1') {
+    dose = cleanDefaultDose;
+  } else if (numericDefaultMatch && !isNaN(rawNum) && rawNum > 0 && rawNum <= 4) {
+    const scaled = Number((parseFloat(numericDefaultMatch[1]) * rawNum).toFixed(2));
+    dose = `${scaled} ${numericDefaultMatch[2]}`;
+  } else {
+    dose = formatDose(rawD, form) || rawD;
+    const normalizedForm = (form || '').toLowerCase();
+    if (rawD === '1' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
+      dose = 'قرص واحد';
+    } else if (rawD === '2' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
+      dose = 'قرصين';
+    }
   }
 
   // 2. ترجمة التكرار

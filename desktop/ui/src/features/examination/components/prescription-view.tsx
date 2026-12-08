@@ -735,10 +735,7 @@ export function PrescriptionView({
     const matchedForm = allDrugForms.find(
       (f) => f.labelEn.toLowerCase() === newForm.toLowerCase() || f.id.toLowerCase() === newForm.toLowerCase()
     );
-    const hasSpecificCount = Boolean(
-      currentDose && /2|قرصين|كبسولتين|ملعقتين|مرتين|حقنتين|بختين|نقطتين|كيسين|نصف/.test(currentDose)
-    );
-    if (matchedForm?.defaultDose && matchedForm.defaultDose.trim() && (!hasSpecificCount || matchedForm.isCustom || !currentDose?.trim())) {
+    if (matchedForm?.defaultDose && matchedForm.defaultDose.trim()) {
       return matchedForm.defaultDose.trim();
     }
     return adaptDoseToNewForm(currentDose, newForm);
@@ -1352,12 +1349,31 @@ export function PrescriptionView({
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          const parsed = parseDoseShortcut(e.currentTarget.value, item.form);
+                          const matchedForm = allDrugForms.find(
+                            (f) =>
+                              f.labelEn.toLowerCase() === (item.form || '').toLowerCase() ||
+                              f.id.toLowerCase() === (item.form || '').toLowerCase()
+                          );
+                          const parsed = parseDoseShortcut(
+                            e.currentTarget.value,
+                            item.form,
+                            matchedForm?.defaultDose
+                          );
                           if (parsed) {
-                            updateItem(item.id, 'dose', parsed.dose);
-                            updateItem(item.id, 'frequency', parsed.frequency);
-                            if (parsed.duration) updateItem(item.id, 'duration', parsed.duration);
-                            if (parsed.instructions) updateItem(item.id, 'instructions', parsed.instructions);
+                            onChange((prev) => ({
+                              ...prev,
+                              prescriptionItems: (prev.prescriptionItems || []).map((it) =>
+                                it.id === item.id
+                                  ? {
+                                      ...it,
+                                      dose: parsed.dose,
+                                      frequency: parsed.frequency,
+                                      duration: parsed.duration || it.duration,
+                                      instructions: parsed.instructions || it.instructions,
+                                    }
+                                  : it
+                              ),
+                            }));
                             toast.success(
                               tr(`✓ تمت ترجمة الاختصار: ${parsed.summary}`, `✓ Shortcut parsed: ${parsed.summary}`)
                             );
