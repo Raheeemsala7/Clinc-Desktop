@@ -179,3 +179,50 @@ export function filterAndRankByFields<T>(
   scored.sort((a, b) => b.score - a.score);
   return scored.map((s) => s.item);
 }
+
+/**
+ * مزامنة تحديثات الأدوية وأنواعها عبر جميع نوافذ Electron المفتوحة في نفس الوقت
+ */
+export function emitClinicSyncEvent(topic: 'drugs' | 'drug-forms') {
+  if (typeof window === 'undefined') return;
+  const eventName = topic === 'drugs' ? 'clinic:drugs-updated' : 'clinic:drug-forms-updated';
+  window.dispatchEvent(new CustomEvent(eventName));
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('clinic-drugs-sync');
+      ch.postMessage({ topic, ts: Date.now() });
+      ch.close();
+    }
+  } catch {}
+}
+
+export function subscribeClinicSyncEvent(
+  onDrugsUpdated: () => void,
+  onFormsUpdated: () => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('clinic:drugs-updated', onDrugsUpdated);
+  window.addEventListener('clinic:drug-forms-updated', onFormsUpdated);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      ch = new BroadcastChannel('clinic-drugs-sync');
+      ch.onmessage = (ev) => {
+        if (ev?.data?.topic === 'drugs') onDrugsUpdated();
+        else if (ev?.data?.topic === 'drug-forms') onFormsUpdated();
+      };
+    }
+  } catch {}
+
+  return () => {
+    window.removeEventListener('clinic:drugs-updated', onDrugsUpdated);
+    window.removeEventListener('clinic:drug-forms-updated', onFormsUpdated);
+    if (ch) {
+      try {
+        ch.close();
+      } catch {}
+    }
+  };
+}
+

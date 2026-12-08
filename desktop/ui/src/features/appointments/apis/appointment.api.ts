@@ -58,9 +58,7 @@ export async function getTodayWaitingAppointmentsApi(
         ...HEADERS.JsonBody,
         ...HEADERS.authorize(token.accessToken),
       },
-      next: {
-        tags: ['today-queue', 'appointments'],
-      },
+      cache: 'no-store',
     });
 
     if (res.status === 401) {
@@ -120,9 +118,7 @@ export async function getCalendarAppointmentsApi(params: {
         ...HEADERS.JsonBody,
         ...HEADERS.authorize(token.accessToken),
       },
-      next: {
-        tags: ['appointments', 'appointments-calendar', 'slots'],
-      },
+      cache: 'no-store',
     });
 
     if (res.status === 401) {

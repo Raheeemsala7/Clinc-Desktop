@@ -52,8 +52,23 @@ export function useClinicRealtime() {
 
         socketRef.current = socket;
 
+        // 2. Real-Time Event Handlers
+        const handleRefresh = (payload?: any) => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: payload }));
+          }
+          queryClient.invalidateQueries({ queryKey: ['queue'] });
+          queryClient.invalidateQueries({ queryKey: ['appointments'] });
+          queryClient.invalidateQueries({ queryKey: ['doctors'] });
+          queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
+          router.refresh();
+        };
+
         socket.on('connect', () => {
-          if (active) setStatus('connected');
+          if (active) {
+            setStatus('connected');
+            handleRefresh();
+          }
         });
 
         socket.on('disconnect', () => {
@@ -63,14 +78,6 @@ export function useClinicRealtime() {
         socket.on('connect_error', () => {
           if (active) setStatus('disconnected');
         });
-
-        // 2. Real-Time Event Handlers
-        const handleRefresh = () => {
-          queryClient.invalidateQueries({ queryKey: ['queue'] });
-          queryClient.invalidateQueries({ queryKey: ['appointments'] });
-          queryClient.invalidateQueries({ queryKey: ['doctors'] });
-          router.refresh();
-        };
 
         socket.on('queue:updated', handleRefresh);
 
@@ -103,7 +110,7 @@ export function useClinicRealtime() {
         });
 
         socket.on('appointment:status_changed', (payload: any) => {
-          handleRefresh();
+          handleRefresh(payload);
           if (payload?.status === 'IN_PROGRESS') {
             const isAr = typeof document !== 'undefined' ? document.documentElement.lang === 'ar' : true;
             toast.info(

@@ -154,22 +154,7 @@ export async function finishAndSubmitExamAction(
       console.warn('saveAppointmentExaminationAction error:', saveErr);
     }
 
-    // 2. إغلاق الزيارة
-    if (effectiveVisitId) {
-      try {
-        await fetch(`${process.env.API_URL}/visits/${effectiveVisitId}/close`, {
-          method: 'POST',
-          headers: {
-            ...HEADERS.JsonBody,
-            ...HEADERS.authorize(token.accessToken),
-          },
-        });
-      } catch (closeErr) {
-        console.warn('close visit error:', closeErr);
-      }
-    }
-
-    // 3. تحويل حالة الموعد إلى finish-exam (ينتقل للاستقبال لتسوية الحساب)
+    // 2. تحويل حالة الموعد إلى finish-exam مباشرةً (يقوم تلقائياً بإغلاق الزيارة المفتوحة وبث تحديث فوري للاستقبال)
     const finishRes = await fetch(
       `${process.env.API_URL}/appointments/${appointmentId}/finish-exam`,
       {

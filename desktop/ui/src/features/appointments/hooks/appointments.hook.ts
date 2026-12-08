@@ -383,6 +383,7 @@ export function useTodayQueueQuery(initialData?: TodayQueueItem[], doctorId?: st
             const qp = doctorId ? `?doctorId=${encodeURIComponent(doctorId)}` : '';
             const res = await fetch(`/api/queue/today${qp}`, {
                 headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
             });
             if (!res.ok) {
                 throw new Error(tr('فشل جلب قائمة الانتظار', 'Failed to fetch waiting queue'));
@@ -391,9 +392,10 @@ export function useTodayQueueQuery(initialData?: TodayQueueItem[], doctorId?: st
             return (data.payload || data.data || []) as TodayQueueItem[];
         },
         initialData,
-        refetchInterval: 10_000,
+        refetchInterval: 5_000,
         refetchIntervalInBackground: false,
-        staleTime: 5_000,
+        refetchOnWindowFocus: true,
+        staleTime: 1_000,
     });
 }
 
@@ -409,6 +411,7 @@ export function useDoctorStatusQuery(doctorId?: string) {
             const qp = doctorId ? `?doctorId=${encodeURIComponent(doctorId)}` : '';
             const res = await fetch(`/api/doctor-status${qp}`, {
                 headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
             });
             if (!res.ok) {
                 throw new Error(tr('فشل جلب حالة الطبيب', 'Failed to fetch doctor status'));
@@ -416,8 +419,8 @@ export function useDoctorStatusQuery(doctorId?: string) {
             const data = await res.json();
             return data.payload || data.data || { status: 'AVAILABLE' };
         },
-        staleTime: 10_000,
-        refetchInterval: 15_000,
+        staleTime: 2_000,
+        refetchInterval: 5_000,
     });
 }
 

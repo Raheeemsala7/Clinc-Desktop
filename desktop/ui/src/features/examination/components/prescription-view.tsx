@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
-import { filterAndRankDrugs } from '@/shared/utils/search.utils';
+import { filterAndRankDrugs, emitClinicSyncEvent, subscribeClinicSyncEvent } from '@/shared/utils/search.utils';
 import { getPatientPrescriptionHistoryAction } from '../apis/examination.action';
 import {
   PrescriptionMedicine,
@@ -436,7 +436,7 @@ export function PrescriptionView({
             ]);
           }
         if (resData?.payload || resData) {
-          window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
+          emitClinicSyncEvent('drug-forms');
         }
         })
         .catch(() => {});
@@ -657,13 +657,11 @@ export function PrescriptionView({
 
     fetchDrugForms();
     fetchSavedDrugs();
-    window.addEventListener('clinic:drugs-updated', fetchSavedDrugs);
-    window.addEventListener('clinic:drug-forms-updated', fetchDrugForms);
+    const unsubscribe = subscribeClinicSyncEvent(fetchSavedDrugs, fetchDrugForms);
     window.addEventListener('focus', handleWindowFocus);
     return () => {
       isMounted = false;
-      window.removeEventListener('clinic:drugs-updated', fetchSavedDrugs);
-      window.removeEventListener('clinic:drug-forms-updated', fetchDrugForms);
+      unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);
     };
   }, []);

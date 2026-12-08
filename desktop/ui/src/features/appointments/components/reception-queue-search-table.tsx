@@ -72,20 +72,88 @@ export function ReceptionQueueSearchTable({
   translations: t,
 }: ReceptionQueueSearchTableProps) {
   const { isAr, dir, tr } = useAppLocale();
+  const [patients, setPatients] = useState<TodayWaitingPatient[]>(initialPatients);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearchingExternal, setIsSearchingExternal] = useState(false);
   const [activeTab, setActiveTab] = useState<'ALL' | 'WAITING' | 'COMPLETED'>('ALL');
 
+  // مزامنة القائمة مباشرة عند تغير initialPatients من السيرفر
+  useEffect(() => {
+    setPatients(initialPatients);
+  }, [initialPatients]);
+
+  // تحديث فوري لشاشة الاستقبال عند خروج المريض من الكشف أو تغير أي حالة (0ms optimistic + client fetch + 5s safety sync)
+  useEffect(() => {
+    let isMounted = true;
+    const syncQueueNow = async () => {
+      try {
+        const params = new URLSearchParams({ includeCompleted: 'true' });
+        if (doctorId && doctorId !== 'all') params.set('doctorId', doctorId);
+        const res = await fetch(`/api/queue/today?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok || !isMounted) return;
+        const data = await res.json();
+        const freshList = Array.isArray(data?.payload)
+          ? data.payload
+          : Array.isArray(data?.data)
+          ? data.data
+          : null;
+        if (freshList && isMounted) {
+          setPatients(freshList);
+        }
+      } catch {
+        // ignore network hiccup; next trigger retries
+      }
+    };
+
+    const handleQueueChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.appointmentId && detail?.status) {
+        setPatients((prev) =>
+          prev.map((p) =>
+            p.id === detail.appointmentId ? { ...p, status: detail.status } : p
+          )
+        );
+      }
+      syncQueueNow();
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncQueueNow();
+      }
+    };
+
+    window.addEventListener('clinic:queue-changed', handleQueueChanged);
+    window.addEventListener('focus', syncQueueNow);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncQueueNow();
+      }
+    }, 5000);
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener('clinic:queue-changed', handleQueueChanged);
+      window.removeEventListener('focus', syncQueueNow);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      clearInterval(timer);
+    };
+  }, [doctorId]);
+
   // فصل وترتيب قائمة اليوم: شاشة العرض الموحدة (النشطين أولاً ثم المكتملين)، الانتظار، والمكتملين
   const { allList, waitingList, completedList } = useMemo(() => {
-    const active = initialPatients.filter((p) => p.status !== 'COMPLETED');
-    const done = initialPatients.filter((p) => p.status === 'COMPLETED');
+    const active = patients.filter((p) => p.status !== 'COMPLETED');
+    const done = patients.filter((p) => p.status === 'COMPLETED');
 
     const waiting: TodayWaitingPatient[] = [];
     const completed: TodayWaitingPatient[] = [];
 
-    initialPatients.forEach((p) => {
+    patients.forEach((p) => {
       const isCompleted = p.status === 'COMPLETED';
       if (isCompleted) {
         completed.push(p);
@@ -95,7 +163,7 @@ export function ReceptionQueueSearchTable({
     });
 
     return { allList: [...active, ...done], waitingList: waiting, completedList: completed };
-  }, [initialPatients]);
+  }, [patients]);
 
   // القائمة المحددة حسب التبويب النشط
   const currentList = activeTab === 'ALL' ? allList : activeTab === 'WAITING' ? waitingList : completedList;
@@ -157,7 +225,7 @@ export function ReceptionQueueSearchTable({
             : [];
 
           // استبعاد المرضى الموجودين بالفعل في قائمة انتظار اليوم الحالية
-          const localIds = new Set(initialPatients.map((p) => p.patientId));
+          const localIds = new Set(patients.map((p) => p.patientId));
           const external = rawList.filter((p: any) => !localIds.has(p.id));
           setSearchResults(external.slice(0, 5));
         })
@@ -173,7 +241,7 @@ export function ReceptionQueueSearchTable({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchTerm, initialPatients]);
+  }, [searchTerm, patients]);
 
   return (
     <div className="space-y-3.5 select-none" dir={dir}>

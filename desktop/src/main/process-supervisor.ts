@@ -379,15 +379,14 @@ export class ProcessSupervisor {
     let args: string[] = [];
     let cwd = desktopUiDir;
 
-    if (resolved) {
-      // استخدام standalone server دائماً إذا كان موجوداً (أسرع وأكثر استقراراً)
-      args = [resolved.scriptPath];
-      cwd = resolved.cwd;
-    } else if (!app.isPackaged) {
-      // وضع التطوير بدون standalone — شغّل dev server
+    if (!app.isPackaged) {
+      // وضع التطوير (Live Development Mode): تشغيل Next.js dev server بالتحديث الفوري دائماً حتى لو وُجد مجلد standalone
       command = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
       args = ['run', 'dev'];
       cwd = desktopUiDir;
+    } else if (resolved) {
+      args = [resolved.scriptPath];
+      cwd = resolved.cwd;
     } else {
       command = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
       args = ['run', 'dev'];

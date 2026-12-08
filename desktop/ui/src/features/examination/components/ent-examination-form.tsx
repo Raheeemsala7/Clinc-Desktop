@@ -26,6 +26,7 @@ import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { EntExaminationData } from '../types/ent-examination.types';
 import { EntPaperSheet } from './ent-paper-sheet';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
+import { emitClinicSyncEvent } from '@/shared/utils/search.utils';
 import { usePrescriptionLayout } from '../hooks/use-prescription-layout';
 import {
   saveAppointmentExaminationAction,
@@ -391,7 +392,7 @@ export function EntExaminationForm({
           })
         );
         if (activeTab === 'prescription' && examData.prescriptionItems?.some((it) => it.drugName?.trim())) {
-          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+          emitClinicSyncEvent('drugs');
         }
         return true;
       } else {

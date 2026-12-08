@@ -88,6 +88,17 @@ export class AppointmentsController {
         clinicDate: result.clinicDate,
         doctorId: result.doctorId,
       });
+      if (action === 'start') {
+        RealtimeService.emitDoctorStatusChanged({
+          doctorId: result.doctorId,
+          status: 'WITH_PATIENT',
+        });
+      } else if (action === 'finish-exam' || action === 'complete' || action === 'checkout') {
+        RealtimeService.emitDoctorStatusChanged({
+          doctorId: result.doctorId,
+          status: 'AVAILABLE',
+        });
+      }
       sendSuccess(res, result, { message: `Appointment transitioned to ${action}` });
     });
 
@@ -105,6 +116,10 @@ export class AppointmentsController {
       status: result.status,
       clinicDate: result.clinicDate,
       doctorId: result.doctorId,
+    });
+    RealtimeService.emitDoctorStatusChanged({
+      doctorId: result.doctorId,
+      status: 'AVAILABLE',
     });
     sendSuccess(res, result, { message: 'Appointment checked out successfully' });
   });

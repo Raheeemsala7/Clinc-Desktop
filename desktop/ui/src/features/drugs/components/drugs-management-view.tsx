@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { DrugItem, DrugAnalyticsData } from '../types/drug.types';
 import { parseDoseShortcut, adaptDoseToNewForm } from '@/features/examination/utils/prescription-formatter';
-import { filterAndRankDrugs, filterAndRankByFields } from '@/shared/utils/search.utils';
+import { filterAndRankDrugs, filterAndRankByFields, emitClinicSyncEvent, subscribeClinicSyncEvent } from '@/shared/utils/search.utils';
 
 const FORM_OPTIONS = [
   'Tablet',
@@ -182,7 +182,7 @@ export function DrugsManagementView() {
       if (res.ok) {
         toast.success(tr(`✓ تم حذف "${form.name}" بنجاح`, `✓ Deleted "${form.name}" successfully`));
         fetchCustomForms();
-        window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
+        emitClinicSyncEvent('drug-forms');
       } else {
         toast.error(tr('تعذر حذف الشكل الدوائي', 'Failed to delete dosage form'));
       }
@@ -242,8 +242,8 @@ export function DrugsManagementView() {
         setIsAddFormModalOpen(false);
         fetchCustomForms();
         fetchDrugs();
-        window.dispatchEvent(new CustomEvent('clinic:drug-forms-updated'));
-        window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+        emitClinicSyncEvent('drug-forms');
+        emitClinicSyncEvent('drugs');
       } else {
         toast.error(tr('تعذر حفظ الشكل الدوائي', 'Failed to save dosage form'));
       }
@@ -284,11 +284,11 @@ export function DrugsManagementView() {
       fetchDrugs();
       fetchCustomForms();
     };
-    window.addEventListener('clinic:drugs-updated', handleSync);
-    window.addEventListener('clinic:drug-forms-updated', fetchCustomForms);
+    const unsubscribe = subscribeClinicSyncEvent(handleSync, fetchCustomForms);
+    window.addEventListener('focus', handleSync);
     return () => {
-      window.removeEventListener('clinic:drugs-updated', handleSync);
-      window.removeEventListener('clinic:drug-forms-updated', fetchCustomForms);
+      unsubscribe();
+      window.removeEventListener('focus', handleSync);
     };
   }, []);
 
@@ -423,7 +423,7 @@ export function DrugsManagementView() {
           toast.success(tr('✓ تم تحديث بيانات الدواء بنجاح', '✓ Medication updated successfully'));
           setIsModalOpen(false);
           fetchDrugs();
-          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+          emitClinicSyncEvent('drugs');
         } else {
           toast.error(tr('تعذر تحديث الدواء', 'Failed to update medication'));
         }
@@ -448,7 +448,7 @@ export function DrugsManagementView() {
           toast.success(tr('✓ تمت إضافة الدواء الجديد بنجاح', '✓ New medication added successfully'));
           setIsModalOpen(false);
           fetchDrugs();
-          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+          emitClinicSyncEvent('drugs');
         } else {
           toast.error(
             tr(
@@ -483,7 +483,7 @@ export function DrugsManagementView() {
       if (res.ok) {
         toast.success(tr(`تم حذف "${drug.name}" بنجاح`, `Deleted "${drug.name}" successfully`));
         setDrugs((prev) => prev.filter((d) => d.id !== drug.id));
-        window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
+        emitClinicSyncEvent('drugs');
       } else {
         toast.error(tr('تعذر حذف الدواء', 'Failed to delete medication'));
       }
