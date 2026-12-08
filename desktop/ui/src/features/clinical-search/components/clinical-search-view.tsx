@@ -151,6 +151,7 @@ export function ClinicalSearchView() {
           .replace(/[اأإآ]/g, '[اأإآ]')
           .replace(/[هة]/g, '[هة]')
           .replace(/[يى]/g, '[يى]')
+          .replace(/(\d)(mg|gm|g|ml|mcg|iu|%)/gi, '$1\\s*$2')
       );
     const regex = new RegExp(`(${tokenPatterns.join('|')})`, 'gi');
     const parts = text.split(regex);

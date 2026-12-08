@@ -378,6 +378,7 @@ export class VisitsService {
         .replace(/[أإآ]/g, 'ا')
         .replace(/ة/g, 'ه')
         .replace(/ى/g, 'ي')
+        .replace(/(\d)\s+(mg|gm|g|ml|mcg|iu|%)\b/gi, '$1$2')
         .replace(/\s+/g, ' ');
     };
 
@@ -386,7 +387,8 @@ export class VisitsService {
       const flexiblePattern = escapedToken
         .replace(/[اأإآ]/g, '[اأإآ]')
         .replace(/[هة]/g, '[هة]')
-        .replace(/[يى]/g, '[يى]');
+        .replace(/[يى]/g, '[يى]')
+        .replace(/(\d)(mg|gm|g|ml|mcg|iu|%)/gi, '$1\\s*$2');
       return new RegExp(flexiblePattern, 'i');
     };
 
@@ -395,11 +397,20 @@ export class VisitsService {
     const normTokens = normTerm.split(' ').filter(Boolean);
     const tokenRegexes = rawTokens.map(buildArabicRegex);
 
-    const matchesText = (value?: string | null): boolean => {
+    // تطابق كامل: كل كلمات البحث موجودة في النص (لا فرق بين small/capital لأن كلاهما lowerCase)
+    const matchesAllTokens = (value?: string | null): boolean => {
       if (!value || typeof value !== 'string') return false;
       if (normTokens.length === 0) return true;
       const normVal = normalizeClinical(value);
       return normTokens.every((t) => normVal.includes(t));
+    };
+
+    // تطابق جزئي لحقل واحد عند تعدد الكلمات عبر حقول مختلفة في نفس الزيارة
+    const matchesAnyToken = (value?: string | null): boolean => {
+      if (!value || typeof value !== 'string') return false;
+      if (normTokens.length === 0) return true;
+      const normVal = normalizeClinical(value);
+      return normTokens.some((t) => normVal.includes(t));
     };
 
     const scoreFieldMatch = (value: string, categoryWeight: number): number => {
@@ -470,7 +481,7 @@ export class VisitsService {
     if (Object.keys(rxSearchCriteria).length > 0) {
       rxPipeline.push({ $match: rxSearchCriteria });
     }
-    rxPipeline.push({ $sort: { createdAt: -1 } }, { $limit: 500 });
+    rxPipeline.push({ $sort: { createdAt: -1 } }, { $limit: 2000 });
     const matchingPrescriptions = await Prescription.aggregate(rxPipeline);
 
     const buildVisitOr = (vTokenRegex: RegExp) => [
@@ -481,17 +492,73 @@ export class VisitsService {
       { 'entExamination.complaint': vTokenRegex },
       { 'entExamination.diagnosis': vTokenRegex },
       { 'entExamination.historyOfPresentIllness': vTokenRegex },
+      { 'entExamination.medicalProblems': vTokenRegex },
+      { 'entExamination.drugs': vTokenRegex },
+      { 'entExamination.previousOperationsRelated': vTokenRegex },
+      { 'entExamination.previousOperationsNotRelated': vTokenRegex },
+      { 'entExamination.familyHistory': vTokenRegex },
       { 'entExamination.investigations': vTokenRegex },
+      { 'entExamination.investigations.present': vTokenRegex },
+      { 'entExamination.investigations.presentRevealed': vTokenRegex },
+      { 'entExamination.investigations.need': vTokenRegex },
+      { 'entExamination.investigations.needRevealed': vTokenRegex },
+      { 'entExamination.investigations.presentList.name': vTokenRegex },
+      { 'entExamination.investigations.presentList.revealed': vTokenRegex },
+      { 'entExamination.investigations.needList.name': vTokenRegex },
+      { 'entExamination.investigations.needList.revealed': vTokenRegex },
       { 'entExamination.investigations.present.name': vTokenRegex },
       { 'entExamination.investigations.present.revealed': vTokenRegex },
       { 'entExamination.investigations.need.name': vTokenRegex },
       { 'entExamination.investigations.need.revealed': vTokenRegex },
+      { 'entExamination.prescriptionItems.drugName': vTokenRegex },
+      { 'entExamination.prescriptionItems.concentration': vTokenRegex },
+      { 'entExamination.prescriptionItems.dose': vTokenRegex },
+      { 'entExamination.prescriptionItems.form': vTokenRegex },
+      { 'entExamination.prescriptionItems.instructions': vTokenRegex },
       { 'entExamination.treatmentNotes': vTokenRegex },
       { 'entExamination.operationNeeded': vTokenRegex },
       { 'entExamination.operativeData': vTokenRegex },
       { 'entExamination.secondVisitNotes': vTokenRegex },
       { 'entExamination.thirdVisitNotes': vTokenRegex },
+      { 'entExamination.additionalVisits.notes': vTokenRegex },
+      { 'entExamination.additionalVisits.label': vTokenRegex },
       { 'entExamination.visits.notes': vTokenRegex },
+      // حقول فحص الأذن والأنف والحنجرة
+      { 'entExamination.ear.weber': vTokenRegex },
+      { 'entExamination.ear.rt.swelling': vTokenRegex },
+      { 'entExamination.ear.rt.tenderness': vTokenRegex },
+      { 'entExamination.ear.rt.discharge': vTokenRegex },
+      { 'entExamination.ear.rt.others': vTokenRegex },
+      { 'entExamination.ear.lt.swelling': vTokenRegex },
+      { 'entExamination.ear.lt.tenderness': vTokenRegex },
+      { 'entExamination.ear.lt.discharge': vTokenRegex },
+      { 'entExamination.ear.lt.others': vTokenRegex },
+      { 'entExamination.ear.vestibular.others': vTokenRegex },
+      { 'entExamination.nose.deformity': vTokenRegex },
+      { 'entExamination.nose.rt.septum': vTokenRegex },
+      { 'entExamination.nose.rt.infTurbinate': vTokenRegex },
+      { 'entExamination.nose.rt.discharge': vTokenRegex },
+      { 'entExamination.nose.rt.polypsGrade': vTokenRegex },
+      { 'entExamination.nose.rt.mass': vTokenRegex },
+      { 'entExamination.nose.rt.nasopharynx': vTokenRegex },
+      { 'entExamination.nose.lt.septum': vTokenRegex },
+      { 'entExamination.nose.lt.infTurbinate': vTokenRegex },
+      { 'entExamination.nose.lt.discharge': vTokenRegex },
+      { 'entExamination.nose.lt.polypsGrade': vTokenRegex },
+      { 'entExamination.nose.lt.mass': vTokenRegex },
+      { 'entExamination.nose.lt.nasopharynx': vTokenRegex },
+      { 'entExamination.oropharynx.tonsils': vTokenRegex },
+      { 'entExamination.oropharynx.adenoid': vTokenRegex },
+      { 'entExamination.oropharynx.softPalate': vTokenRegex },
+      { 'entExamination.oropharynx.tongue': vTokenRegex },
+      { 'entExamination.oropharynx.signsOfReflux': vTokenRegex },
+      { 'entExamination.larynx.lymphNode': vTokenRegex },
+      { 'entExamination.larynx.swelling': vTokenRegex },
+      { 'entExamination.larynx.thyroid': vTokenRegex },
+      { 'entExamination.larynx.parotid': vTokenRegex },
+      { 'entExamination.larynx.submandibular': vTokenRegex },
+      { 'entExamination.larynx.indirectLaryngoscope': vTokenRegex },
+      { 'entExamination.larynx.others': vTokenRegex },
     ];
 
     // 2. البحث في استمارات وزيارات الكشف (الشكوى، التشخيص، الفحوصات، الملاحظات، استمارة ENT)
@@ -503,7 +570,7 @@ export class VisitsService {
     }
     const matchingVisits = await Visit.find(visitFilter)
       .sort({ createdAt: -1 })
-      .limit(300);
+      .limit(2000);
 
     // 3. جمع كافة معرّفات المرضى والزيارات والمواعيد المكتشفين
     const patientIds = Array.from(
@@ -598,59 +665,127 @@ export class VisitsService {
 
       const visitMatches: Array<{ category: string; field: string; text: string; matchDate?: string; _score?: number }> = [];
 
-      const pushIfMatched = (
+      // نجمع كافة القيم المرشحة أولاً لتحديد إن كانت الزيارة تطابق جميع الكلمات عبر حقولها أم في حقل واحد
+      const candidates: Array<{ category: string; field: string; text: string; matchDate?: string }> = [];
+      const addCandidate = (
         category: string,
         field: string,
         value?: string,
         matchDate?: string,
       ) => {
         if (!value || typeof value !== 'string' || !value.trim()) return;
-        if (matchesText(value)) {
-          const weight = CATEGORY_WEIGHTS[category] ?? 30;
-          visitMatches.push({
-            category,
-            field,
-            text: value,
-            matchDate: matchDate || visitDate,
-            _score: scoreFieldMatch(value, weight),
-          });
-        }
+        candidates.push({ category, field, text: value.trim(), matchDate: matchDate || visitDate });
       };
 
-      pushIfMatched('DIAGNOSIS', 'التشخيص الطبي', v.diagnosis || ent.diagnosis);
-      pushIfMatched('COMPLAINT', 'الشكوى الرئيسية', v.complaint || ent.complaint);
-      pushIfMatched('NOTES', 'ملاحظات الكشف', v.notes);
-      pushIfMatched('INSTRUCTIONS', 'التعليمات', v.instructions);
-      pushIfMatched('HISTORY', 'تاريخ المرض الحالي (History)', ent.historyOfPresentIllness);
-      pushIfMatched('TREATMENT', 'تعليمات وإرشادات العلاج', ent.treatmentNotes);
-      pushIfMatched('OPERATION', 'العملية المطلوبة', ent.operationNeeded);
-      pushIfMatched('OPERATION', 'تفاصيل التدخل الجراحي', ent.operativeData);
+      addCandidate('DIAGNOSIS', 'التشخيص الطبي', v.diagnosis || ent.diagnosis);
+      addCandidate('COMPLAINT', 'الشكوى الرئيسية', v.complaint || ent.complaint);
+      addCandidate('NOTES', 'ملاحظات الكشف', v.notes);
+      addCandidate('INSTRUCTIONS', 'التعليمات', v.instructions);
+      addCandidate('HISTORY', 'تاريخ المرض الحالي (History)', ent.historyOfPresentIllness);
+      addCandidate('HISTORY', 'أمراض مزمنة / سابقة', ent.medicalProblems);
+      addCandidate('HISTORY', 'أدوية يتناولها المريض', ent.drugs);
+      addCandidate('HISTORY', 'عمليات سابقة (ENT)', ent.previousOperationsRelated);
+      addCandidate('HISTORY', 'عمليات سابقة أخرى', ent.previousOperationsNotRelated);
+      addCandidate('HISTORY', 'التاريخ العائلي', ent.familyHistory);
+      addCandidate('TREATMENT', 'تعليمات وإرشادات العلاج', ent.treatmentNotes);
+      addCandidate('OPERATION', 'العملية المطلوبة', ent.operationNeeded);
+      addCandidate('OPERATION', 'تفاصيل التدخل الجراحي', ent.operativeData);
+      addCandidate('HISTORY', 'ملاحظات الزيارة الثانية', ent.secondVisitNotes);
+      addCandidate('HISTORY', 'ملاحظات الزيارة الثالثة', ent.thirdVisitNotes);
 
       if (typeof ent.investigations === 'string') {
-        pushIfMatched('INVESTIGATIONS', 'الفحوصات والأشعة (Investigations)', ent.investigations);
+        addCandidate('INVESTIGATIONS', 'الفحوصات والأشعة (Investigations)', ent.investigations);
       } else if (ent.investigations && typeof ent.investigations === 'object') {
-        const presentList = Array.isArray(ent.investigations.present) ? ent.investigations.present : [];
-        for (const inv of presentList) {
-          const combined = [inv?.name, inv?.revealed].filter(Boolean).join(' — ');
-          pushIfMatched('INVESTIGATIONS', 'فحص حاضر (Present)', combined);
+        if (ent.investigations.present || ent.investigations.presentRevealed) {
+          addCandidate(
+            'INVESTIGATIONS',
+            'فحص حاضر (Present)',
+            [ent.investigations.present, ent.investigations.presentRevealed].filter(Boolean).join(' — '),
+          );
         }
-        const needList = Array.isArray(ent.investigations.need) ? ent.investigations.need : [];
-        for (const inv of needList) {
+        if (ent.investigations.need || ent.investigations.needRevealed) {
+          addCandidate(
+            'INVESTIGATIONS',
+            'فحص مطلوب (Need)',
+            [ent.investigations.need, ent.investigations.needRevealed].filter(Boolean).join(' — '),
+          );
+        }
+        const presentLists = [
+          ...(Array.isArray(ent.investigations.presentList) ? ent.investigations.presentList : []),
+          ...(Array.isArray(ent.investigations.present) ? ent.investigations.present : []),
+        ];
+        for (const inv of presentLists) {
           const combined = [inv?.name, inv?.revealed].filter(Boolean).join(' — ');
-          pushIfMatched('INVESTIGATIONS', 'فحص مطلوب (Need)', combined);
+          addCandidate('INVESTIGATIONS', 'فحص حاضر (Present)', combined);
+        }
+        const needLists = [
+          ...(Array.isArray(ent.investigations.needList) ? ent.investigations.needList : []),
+          ...(Array.isArray(ent.investigations.need) ? ent.investigations.need : []),
+        ];
+        for (const inv of needLists) {
+          const combined = [inv?.name, inv?.revealed].filter(Boolean).join(' — ');
+          addCandidate('INVESTIGATIONS', 'فحص مطلوب (Need)', combined);
         }
       }
 
-      if (Array.isArray(ent.visits)) {
-        for (const fv of ent.visits) {
-          if (fv?.notes) {
-            pushIfMatched(
-              'HISTORY',
-              fv.label ? `متابعة (${fv.label})` : 'زيارة متابعة',
-              fv.notes,
-              fv.date || visitDate,
-            );
+      const collectSectionStrings = (obj: any, prefix: string) => {
+        if (!obj || typeof obj !== 'object') return;
+        for (const [k, val] of Object.entries(obj)) {
+          if (k === 'drawing' || k === 'drawingHistory' || k === 'id') continue;
+          if (typeof val === 'string' && val.trim()) {
+            addCandidate('HISTORY', prefix, val);
+          } else if (val && typeof val === 'object' && !Array.isArray(val)) {
+            collectSectionStrings(val, prefix);
           }
+        }
+      };
+      collectSectionStrings(ent.ear, 'فحص الأذن (Ear)');
+      collectSectionStrings(ent.nose, 'فحص الأنف (Nose)');
+      collectSectionStrings(ent.oropharynx, 'فحص الفم والحلق (Oropharynx)');
+      collectSectionStrings(ent.larynx, 'فحص الحنجرة والرقبة (Larynx)');
+
+      const followUpList = [
+        ...(Array.isArray(ent.additionalVisits) ? ent.additionalVisits : []),
+        ...(Array.isArray(ent.visits) ? ent.visits : []),
+      ];
+      for (const fv of followUpList) {
+        if (fv?.notes || fv?.label) {
+          addCandidate(
+            'HISTORY',
+            fv.label ? `متابعة (${fv.label})` : 'زيارة متابعة',
+            [fv.label, fv.notes].filter(Boolean).join(' — '),
+            fv.date || visitDate,
+          );
+        }
+      }
+
+      if (Array.isArray(ent.prescriptionItems)) {
+        for (const item of ent.prescriptionItems) {
+          if (!item?.drugName) continue;
+          const summary = `${item.drugName} ${item.concentration || ''} ${item.form || ''} - ${item.dose || ''} (${item.frequency || ''})`.trim();
+          addCandidate('DRUG', 'اسم الدواء بالروشتة', summary);
+          if (item.instructions) {
+            addCandidate('DRUG_INSTRUCTIONS', 'إرشادات الدواء', `${item.drugName}: ${item.instructions}`);
+          }
+        }
+      }
+
+      const visitCombinedText = candidates.map((c) => c.text).join(' ');
+      const visitHasAllTokens = matchesAllTokens(visitCombinedText);
+
+      for (const cand of candidates) {
+        const fullMatch = matchesAllTokens(cand.text);
+        const partialMatch = visitHasAllTokens && matchesAnyToken(cand.text);
+        if (fullMatch || partialMatch) {
+          const weight = CATEGORY_WEIGHTS[cand.category] ?? 30;
+          const bonus = fullMatch ? 120 : 0;
+          visitMatches.push({
+            category: cand.category,
+            field: cand.field,
+            text: cand.text,
+            matchDate: cand.matchDate || visitDate,
+            _score: scoreFieldMatch(cand.text, weight) + bonus,
+          });
         }
       }
 
@@ -707,34 +842,34 @@ export class VisitsService {
       for (const item of rx.items || []) {
         const summary = `${item.drugName} ${item.concentration || ''} ${item.form || ''} - ${item.dose || ''} (${item.frequency || ''})`.trim();
         const drugPrimaryText = `${item.drugName || ''} ${item.concentration || ''} ${item.form || ''} ${item.dose || ''}`.trim();
-        if (matchesText(drugPrimaryText)) {
+        if (matchesAllTokens(drugPrimaryText)) {
           // نعطي وزناً أعلى إذا تطابق اسم الدواء نفسه مقارنة بالجرعة/الشكل فقط
-          const nameWeight = matchesText(item.drugName) ? 95 : 55;
+          const nameWeight = matchesAllTokens(item.drugName) ? 95 : 55;
           rxMatches.push({
             category: 'DRUG',
             field: 'اسم الدواء بالروشتة',
             text: summary,
             matchDate: rxDate,
-            _score: scoreFieldMatch(item.drugName || drugPrimaryText, nameWeight),
+            _score: scoreFieldMatch(item.drugName || drugPrimaryText, nameWeight) + 120,
           });
-        } else if (item.instructions && matchesText(item.instructions)) {
+        } else if (item.instructions && matchesAllTokens(item.instructions)) {
           rxMatches.push({
             category: 'DRUG_INSTRUCTIONS',
             field: 'إرشادات الدواء',
             text: `${item.drugName}: ${item.instructions}`,
             matchDate: rxDate,
-            _score: scoreFieldMatch(item.instructions, 30),
+            _score: scoreFieldMatch(item.instructions, 30) + 120,
           });
         }
       }
 
-      if (rx.notes && matchesText(rx.notes)) {
+      if (rx.notes && matchesAllTokens(rx.notes)) {
         rxMatches.push({
           category: 'RX_NOTES',
           field: 'ملاحظات الروشتة',
           text: rx.notes,
           matchDate: rxDate,
-          _score: scoreFieldMatch(rx.notes, 25),
+          _score: scoreFieldMatch(rx.notes, 25) + 120,
         });
       }
 

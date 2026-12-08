@@ -6,8 +6,8 @@ import { sendSuccess } from '../utils/response';
 export class DrugsController {
   searchDrugs = asyncHandler(async (req: Request, res: Response) => {
     const q = (req.query.q as string) || '';
-    const parsedLimit = req.query.limit ? parseInt(req.query.limit as string, 10) : 1000;
-    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 1000;
+    const parsedLimit = req.query.limit ? parseInt(req.query.limit as string, 10) : 5000;
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 5000;
     const drugs = await DrugsService.searchDrugs(q, limit);
     sendSuccess(res, drugs);
   });

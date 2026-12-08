@@ -1,5 +1,7 @@
 /**
  * أدوات مساعدة لتوحيد النصوص العربية والإنجليزية وترتيب نتائج البحث حسب الدقة.
+ * لا يفرّق بين الأحرف الكبيرة والصغيرة (c === C)، ويوحّد الهمزات والتاء المربوطة،
+ * كما يوحّد المسافات قبل وحدات التركيز (مثل 500mg و 500 mg).
  */
 
 export function normalizeSearchText(text?: string | null): string {
@@ -16,6 +18,8 @@ export function normalizeSearchText(text?: string | null): string {
     .replace(/ة/g, 'ه')
     // توحيد الألف المقصورة والياء
     .replace(/ى/g, 'ي')
+    // توحيد المسافات بين الأرقام ووحدات التركيز (500 mg === 500mg)
+    .replace(/(\d)\s+(mg|gm|g|ml|mcg|iu|%)\b/gi, '$1$2')
     // توحيد المسافات
     .replace(/\s+/g, ' ');
 }
@@ -128,5 +132,50 @@ export function filterAndRankDrugs<
     return nameA.localeCompare(nameB);
   });
 
+  return scored.map((s) => s.item);
+}
+
+/**
+ * فلترة وترتيب عامة لأي قائمة عناصر عبر حقول نصية محددة (مثال: الأشكال الدوائية أو التحليلات).
+ */
+export function filterAndRankByFields<T>(
+  items: T[],
+  rawQuery: string,
+  getFields: (item: T) => Array<string | undefined | null>
+): T[] {
+  const normQuery = normalizeSearchText(rawQuery);
+  if (!normQuery) return items;
+
+  const tokens = normQuery.split(' ').filter(Boolean);
+  if (tokens.length === 0) return items;
+
+  const scored: Array<{ item: T; score: number }> = [];
+
+  for (const item of items) {
+    const fields = getFields(item).map((f) => normalizeSearchText(f));
+    const primary = fields[0] || '';
+    const combined = fields.filter(Boolean).join(' ');
+
+    if (!tokens.every((tok) => combined.includes(tok))) {
+      continue;
+    }
+
+    let score = 0;
+    if (primary === normQuery) score += 1000;
+    else if (primary.startsWith(normQuery)) score += 600;
+    else if (primary.includes(normQuery)) score += 300;
+
+    const primaryWords = primary.split(/[\s\-_/().]+/).filter(Boolean);
+    for (const tok of tokens) {
+      if (primaryWords.some((w) => w === tok)) score += 200;
+      else if (primaryWords.some((w) => w.startsWith(tok))) score += 130;
+      else if (primary.includes(tok)) score += 60;
+      else score += 20;
+    }
+
+    scored.push({ item, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
   return scored.map((s) => s.item);
 }

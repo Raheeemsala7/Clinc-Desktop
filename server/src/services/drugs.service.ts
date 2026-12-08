@@ -106,12 +106,32 @@ export class DrugsService {
     }
   }
 
-  static async searchDrugs(query = '', limit = 1000) {
+  static async searchDrugs(query = '', limit = 5000) {
     const filter: any = { isActive: true };
 
     if (query.trim()) {
-      const safeQuery = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.name = { $regex: safeQuery, $options: 'i' };
+      const tokens = query.trim().split(/\s+/).filter(Boolean);
+      const buildTokenOr = (tok: string) => {
+        const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const flexible = escaped
+          .replace(/[اأإآ]/g, '[اأإآ]')
+          .replace(/[هة]/g, '[هة]')
+          .replace(/[يى]/g, '[يى]')
+          .replace(/(\d)(mg|gm|g|ml|mcg|iu|%)/gi, '$1\\s*$2');
+        const rx = new RegExp(flexible, 'i');
+        return [
+          { name: rx },
+          { concentration: rx },
+          { form: rx },
+          { dose: rx },
+          { instructions: rx },
+        ];
+      };
+      if (tokens.length === 1) {
+        filter.$or = buildTokenOr(tokens[0]);
+      } else if (tokens.length > 1) {
+        filter.$and = tokens.map((tok) => ({ $or: buildTokenOr(tok) }));
+      }
     }
 
     const drugs = await Drug.find(filter)

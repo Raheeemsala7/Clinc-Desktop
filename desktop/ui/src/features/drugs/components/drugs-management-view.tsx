@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { DrugItem, DrugAnalyticsData } from '../types/drug.types';
 import { parseDoseShortcut, adaptDoseToNewForm } from '@/features/examination/utils/prescription-formatter';
-import { filterAndRankDrugs } from '@/shared/utils/search.utils';
+import { filterAndRankDrugs, filterAndRankByFields } from '@/shared/utils/search.utils';
 
 const FORM_OPTIONS = [
   'Tablet',
@@ -67,17 +67,14 @@ export function DrugsManagementView() {
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
   const [analyticsSearchQuery, setAnalyticsSearchQuery] = useState('');
 
-  // فلترة الأدوية الأكثر استخداماً حسب البحث الفوري
+  // فلترة الأدوية الأكثر استخداماً حسب البحث الفوري (c === C + تطبيع عربي + ترتيب بالأدق)
   const filteredAnalyticsItems = useMemo(() => {
     if (!analyticsData?.items) return [];
-    if (!analyticsSearchQuery.trim()) return analyticsData.items;
-    const q = analyticsSearchQuery.trim().toLowerCase();
-    return analyticsData.items.filter(
-      (item) =>
-        item.name.toLowerCase().includes(q) ||
-        (item.concentration && item.concentration.toLowerCase().includes(q)) ||
-        (item.form && item.form.toLowerCase().includes(q))
-    );
+    return filterAndRankByFields(analyticsData.items, analyticsSearchQuery, (item) => [
+      item.name,
+      item.concentration,
+      item.form,
+    ]);
   }, [analyticsData?.items, analyticsSearchQuery]);
 
   // Modal State (Add / Edit)
@@ -123,14 +120,11 @@ export function DrugsManagementView() {
   };
 
   const filteredForms = useMemo(() => {
-    if (!formsSearchQuery.trim()) return customForms;
-    const q = formsSearchQuery.trim().toLowerCase();
-    return customForms.filter(
-      (cf) =>
-        cf.name.toLowerCase().includes(q) ||
-        cf.nameAr.toLowerCase().includes(q) ||
-        (cf.defaultDose && cf.defaultDose.toLowerCase().includes(q))
-    );
+    return filterAndRankByFields(customForms, formsSearchQuery, (cf) => [
+      cf.name,
+      cf.nameAr,
+      cf.defaultDose,
+    ]);
   }, [customForms, formsSearchQuery]);
 
   const allFormOptions = useMemo(() => {
