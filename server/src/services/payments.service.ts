@@ -62,7 +62,7 @@ export class PaymentsService {
     let apptsOnDate: any[] = [];
 
     const hasDoctorFilter = doctorId && doctorId !== 'all';
-    const apptFilter: any = {};
+    const apptFilter: any = { status: { $ne: 'CANCELLED' } };
 
     if (effectiveDate && effectiveDate !== 'all') {
       apptFilter.clinicDate = effectiveDate;
@@ -71,25 +71,11 @@ export class PaymentsService {
       apptFilter.doctorId = doctorId;
     }
 
-    if (Object.keys(apptFilter).length > 0) {
-      apptsOnDate = await Appointment.find(apptFilter).select(
-        '_id totalAmount paidAmount remainingAmount paymentStatus isExempt doctorId',
-      );
-      const apptIds = apptsOnDate.map((a) => a.id);
-
-      if (hasDoctorFilter) {
-        paymentFilter = { appointmentId: { $in: apptIds } };
-      } else {
-        const startOfDay = new Date(`${effectiveDate}T00:00:00.000Z`);
-        const endOfDay = new Date(`${effectiveDate}T23:59:59.999Z`);
-        paymentFilter = {
-          $or: [
-            { appointmentId: { $in: apptIds } },
-            { createdAt: { $gte: startOfDay, $lte: endOfDay } },
-          ],
-        };
-      }
-    }
+    apptsOnDate = await Appointment.find(apptFilter).select(
+      '_id totalAmount paidAmount remainingAmount paymentStatus isExempt doctorId',
+    );
+    const apptIds = apptsOnDate.map((a) => a.id);
+    paymentFilter = { appointmentId: { $in: apptIds } };
 
     const [payments, total, allRecordedPayments] = await Promise.all([
       Payment.find(paymentFilter)
@@ -203,6 +189,35 @@ export class PaymentsService {
     payment.voidReason = reason;
     payment.voidedById = actorId;
     await payment.save();
+
+    // مزامنة الموقف المالي للموعد بعد إلغاء الإيصال
+    if (payment.appointmentId) {
+      const appt = await Appointment.findById(payment.appointmentId);
+      if (appt) {
+        const remainingRecorded = await Payment.find({
+          appointmentId: appt.id,
+          status: 'RECORDED',
+        }).select('amount');
+        const nextPaid = remainingRecorded.reduce(
+          (sum, p) => sum + Math.max(0, Number(p.amount || 0)),
+          0
+        );
+        appt.paidAmount = Math.min(appt.totalAmount || 0, nextPaid);
+        appt.remainingAmount = appt.isExempt
+          ? 0
+          : Math.max(0, (appt.totalAmount || 0) - appt.paidAmount);
+        if (appt.isExempt) {
+          appt.paymentStatus = appt.paidAmount > 0 ? 'PAID' : 'EXEMPT';
+        } else if (appt.remainingAmount === 0 && (appt.totalAmount || 0) > 0) {
+          appt.paymentStatus = 'PAID';
+        } else if (appt.paidAmount > 0) {
+          appt.paymentStatus = 'PARTIAL';
+        } else {
+          appt.paymentStatus = 'UNPAID';
+        }
+        await appt.save();
+      }
+    }
 
     await logAudit({
       userId: actorId,

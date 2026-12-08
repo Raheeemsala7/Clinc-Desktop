@@ -5,7 +5,10 @@ import { logAudit } from '../utils/audit';
 
 export class ClosingService {
   async calculatePreview(date: string) {
-    const appointments = await Appointment.find({ clinicDate: date }).select('_id');
+    const appointments = await Appointment.find({
+      clinicDate: date,
+      status: { $ne: 'CANCELLED' },
+    }).select('_id');
     const apptIds = appointments.map((a) => a.id);
 
     const startOfDay = new Date(`${date}T00:00:00.000Z`);
@@ -15,10 +18,7 @@ export class ClosingService {
       Payment.aggregate([
         {
           $match: {
-            $or: [
-              { appointmentId: { $in: apptIds } },
-              { createdAt: { $gte: startOfDay, $lte: endOfDay } },
-            ],
+            appointmentId: { $in: apptIds },
             method: 'CASH',
             status: 'RECORDED',
           },

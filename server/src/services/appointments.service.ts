@@ -397,10 +397,10 @@ export class AppointmentsService {
     let totalExempt = 0;
 
     for (const a of dayAppointments) {
+      totalPaid += a.paidAmount || 0;
       if (a.isExempt) {
         totalExempt++;
       } else {
-        totalPaid += a.paidAmount || 0;
         totalRemaining += Math.max(0, a.remainingAmount || 0);
       }
     }
@@ -704,8 +704,13 @@ export class AppointmentsService {
     }
 
     const payAmount = Number(dto.amount !== undefined ? dto.amount : appt.remainingAmount);
-    if (payAmount <= 0) {
+    if (isNaN(payAmount) || payAmount <= 0) {
       throw new BadRequestError('المبلغ المدفوع يجب أن يكون أكبر من صفر');
+    }
+    if (payAmount > appt.remainingAmount) {
+      throw new BadRequestError(
+        `المبلغ المدفوع (${payAmount} ج.م) أكبر من المتبقي المستحق (${appt.remainingAmount} ج.م)`
+      );
     }
 
     appt.paidAmount = appt.paidAmount + payAmount;
@@ -795,6 +800,7 @@ export class AppointmentsService {
     appt.remainingAmount = 0; // تسوية الموقف المالي للمريض بالكامل بدون أي متبقي
 
     if (newPaidAmount === 0) {
+      appt.isExempt = true;
       appt.paymentStatus = 'EXEMPT';
     } else {
       appt.paymentStatus = 'PAID';
@@ -1056,6 +1062,10 @@ export class AppointmentsService {
     if (action === 'complete' || action === 'checkout') appt.completedAt = now;
     if (action === 'cancel') {
       appt.cancelledAt = now;
+      appt.totalAmount = 0;
+      appt.paidAmount = 0;
+      appt.remainingAmount = 0;
+      appt.paymentStatus = 'UNPAID';
       const { Payment } = await import('../models');
       await Payment.deleteMany({ appointmentId: appt.id });
     }
@@ -1143,7 +1153,12 @@ export class AppointmentsService {
         appt.discount = (appt.discount || 0) + actualRefund;
         appt.totalAmount = Math.max(0, appt.totalAmount - actualRefund);
         appt.remainingAmount = 0;
-        appt.paymentStatus = newPaidAmount > 0 ? 'PAID' : 'EXEMPT';
+        if (newPaidAmount === 0) {
+          appt.isExempt = true;
+          appt.paymentStatus = 'EXEMPT';
+        } else {
+          appt.paymentStatus = 'PAID';
+        }
 
         const { Payment } = await import('../models');
         const existingPayment = await Payment.findOne({ appointmentId: appt.id, status: 'RECORDED' });
@@ -1170,6 +1185,14 @@ export class AppointmentsService {
     } else if (!appt.isExempt && appt.remainingAmount > 0) {
       // 2. معالجة سداد المتبقي (سواء بالكامل أو دفعة جزئية)
       const payAmount = Number(dto.amount !== undefined ? dto.amount : appt.remainingAmount);
+      if (isNaN(payAmount) || payAmount < 0) {
+        throw new BadRequestError('المبلغ المدفوع غير صالح');
+      }
+      if (payAmount > appt.remainingAmount) {
+        throw new BadRequestError(
+          `المبلغ المدفوع (${payAmount} ج.م) أكبر من المتبقي المستحق (${appt.remainingAmount} ج.م)`
+        );
+      }
       if (payAmount > 0) {
         appt.paidAmount += payAmount;
         appt.remainingAmount = Math.max(0, appt.totalAmount - appt.paidAmount);
@@ -1304,6 +1327,11 @@ export class AppointmentsService {
         appt.paidAmount = 0;
         appt.remainingAmount = 0;
         appt.paymentStatus = 'EXEMPT';
+        const { Payment } = await import('../models');
+        await Payment.updateMany(
+          { appointmentId: appt.id, status: 'RECORDED' },
+          { status: 'VOIDED', voidReason: appt.exemptionReason || 'تم إعفاء الحجز من الرسوم' }
+        );
       }
     }
 
@@ -1319,6 +1347,23 @@ export class AppointmentsService {
           : appt.paidAmount > 0
             ? 'PARTIAL'
             : 'UNPAID';
+
+      if (dto.paidAmount !== undefined) {
+        const { Payment } = await import('../models');
+        if (appt.paidAmount === 0) {
+          await Payment.updateMany(
+            { appointmentId: appt.id, status: 'RECORDED' },
+            { status: 'VOIDED', voidReason: 'تعديل الرسوم المدفوعة إلى صفر' }
+          );
+        } else {
+          const existingPay = await Payment.findOne({ appointmentId: appt.id, status: 'RECORDED' });
+          if (existingPay) {
+            existingPay.amount = appt.paidAmount;
+            existingPay.paymentType = appt.remainingAmount === 0 ? 'FULL' : 'DEPOSIT';
+            await existingPay.save();
+          }
+        }
+      }
     }
 
     await appt.save();

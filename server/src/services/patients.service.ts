@@ -486,14 +486,16 @@ export class PatientsService {
     }
 
     // 3. Financial calculations across all active patient appointments
-    const allAppts = await Appointment.find({ patientId, status: { $ne: 'CANCELLED' } });
+    const allAppts = await Appointment.find({ patientId, status: { $nin: ['CANCELLED', 'NO_SHOW'] } });
     let totalCharged = 0;
     let totalPaid = 0;
     let outstandingBalance = 0;
     for (const appt of allAppts) {
-      totalCharged += appt.totalAmount || 0;
-      totalPaid += appt.paidAmount || 0;
-      outstandingBalance += appt.remainingAmount || 0;
+      const paid = Math.max(0, Number(appt.paidAmount || 0));
+      const rem = appt.isExempt ? 0 : Math.max(0, Number(appt.remainingAmount || 0));
+      totalCharged += appt.isExempt ? paid : Math.max(0, Number(appt.totalAmount || 0));
+      totalPaid += paid;
+      outstandingBalance += rem;
     }
 
     let overallPaymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' = 'PAID';

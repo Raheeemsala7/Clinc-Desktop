@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   CreditCard,
@@ -59,9 +59,26 @@ export function CheckoutPaymentModal({
   const refundMutation = useRefundAppointmentMutation();
   const isPending = checkoutMutation.isPending || refundMutation.isPending;
 
+  useEffect(() => {
+    if (isOpen) {
+      setSettlementType('FULL');
+      setMethod('CASH');
+      setAmount(remainingAmount);
+      setRefundAmount(paidAmount > 0 ? Math.min(paidAmount, 100) : 0);
+      setNotes('');
+    }
+  }, [isOpen, appointmentId, remainingAmount, paidAmount]);
+
   if (!isOpen) return null;
 
+  const isInvalidPartial =
+    settlementType === 'PARTIAL' && (Number(amount) <= 0 || Number(amount) > remainingAmount);
+  const isInvalidRefund =
+    settlementType === 'REFUND' && (Number(refundAmount) <= 0 || Number(refundAmount) > paidAmount);
+  const isConfirmDisabled = isPending || isInvalidPartial || isInvalidRefund;
+
   const handleConfirm = () => {
+    if (isConfirmDisabled) return;
     if (settlementType === 'REFUND') {
       const refundAmt = Number(refundAmount) || 0;
       refundMutation.mutate(
@@ -610,7 +627,7 @@ export function CheckoutPaymentModal({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={isPending}
+            disabled={isConfirmDisabled}
             className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl active:scale-95 disabled:opacity-60 text-white text-xs font-bold shadow-md transition-all cursor-pointer ${
               settlementType === 'REFUND'
                 ? 'bg-rose-600 hover:bg-rose-700'

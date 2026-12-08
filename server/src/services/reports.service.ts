@@ -7,9 +7,10 @@ export class ReportsService {
     const from = fromQuery || today.slice(0, 7) + '-01';
     const to = toQuery || today;
 
-    // Find appointments in date range
+    // Find appointments in date range (excluding cancelled/no-show)
     const appointments = await Appointment.find({
       clinicDate: { $gte: from, $lte: to },
+      status: { $nin: ['CANCELLED', 'NO_SHOW'] },
     }).select('_id');
     const apptIds = appointments.map((a) => a.id);
 
@@ -87,6 +88,7 @@ export class ReportsService {
       {
         $match: {
           'appointment.clinicDate': { $gte: from, $lte: to },
+          'appointment.status': { $nin: ['CANCELLED', 'NO_SHOW'] },
         },
       },
       {
@@ -164,6 +166,7 @@ export class ReportsService {
       {
         $match: {
           'appointment.clinicDate': { $gte: from, $lte: to },
+          'appointment.status': { $nin: ['CANCELLED', 'NO_SHOW'] },
         },
       },
       {
@@ -189,6 +192,7 @@ export class ReportsService {
 
     const filter: any = {
       clinicDate: { $gte: from, $lte: to },
+      status: { $nin: ['CANCELLED', 'NO_SHOW'] },
     };
     if (doctorId && doctorId !== 'ALL' && doctorId !== 'undefined') {
       filter.doctorId = doctorId;
@@ -235,15 +239,19 @@ export class ReportsService {
     const items = appointments.map((appt: any) => {
       const p = patientMap.get(String(appt.patientId));
       const isExempt = Boolean(appt.isExempt || appt.paymentStatus === 'EXEMPT');
-      const paid = isExempt ? 0 : Math.max(paymentsByAppt[String(appt._id)] || 0, Number(appt.paidAmount) || 0);
-      const fee = isExempt ? 0 : Math.max(Number(appt.totalAmount) || 0, Number(appt.originalFee) || 0, paid);
+      const paid = Math.max(paymentsByAppt[String(appt._id)] || 0, Number(appt.paidAmount) || 0);
+      const netTotal =
+        appt.totalAmount !== undefined && appt.totalAmount !== null
+          ? Math.max(0, Number(appt.totalAmount))
+          : Math.max(0, (Number(appt.originalFee) || 0) - (Number(appt.discount) || 0));
+      const fee = isExempt && paid === 0 ? 0 : Math.max(netTotal, paid);
       const remaining = isExempt ? 0 : Math.max(0, fee - paid);
 
       totalFees += fee;
       totalPaid += paid;
       totalRemaining += remaining;
       if (isExempt) freeCount++;
-      if (appt.status === 'COMPLETED' || appt.status === 'IN_PROGRESS') completedVisits++;
+      if (appt.status === 'COMPLETED' || appt.status === 'PENDING_CHECKOUT') completedVisits++;
 
       const typeKey = appt.type || 'EXAMINATION';
       if (!typeBreakdown[typeKey]) {
