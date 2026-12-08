@@ -141,10 +141,21 @@ export function ClinicalSearchView() {
   };
 
   const highlightText = (text: string, highlight: string) => {
-    if (!highlight.trim() || !text) return text;
-    const parts = text.split(new RegExp(`(${highlight.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    const tokens = highlight.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0 || !text) return text;
+    const tokenPatterns = tokens
+      .sort((a, b) => b.length - a.length)
+      .map((tok) =>
+        tok
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          .replace(/[اأإآ]/g, '[اأإآ]')
+          .replace(/[هة]/g, '[هة]')
+          .replace(/[يى]/g, '[يى]')
+      );
+    const regex = new RegExp(`(${tokenPatterns.join('|')})`, 'gi');
+    const parts = text.split(regex);
     return parts.map((part, i) =>
-      part.toLowerCase() === highlight.toLowerCase() ? (
+      i % 2 === 1 ? (
         <mark key={i} className="bg-amber-200 text-amber-950 px-1 py-0.5 rounded font-black">
           {part}
         </mark>
@@ -154,22 +165,29 @@ export function ClinicalSearchView() {
     );
   };
 
-  const filteredResults = results.filter((item) => {
+  const doesMatchCategoryFilter = (m: ClinicalMatch) => {
     if (activeFilter === 'ALL') return true;
     if (activeFilter === 'DRUG') {
-      return item.matches.some((m) => m.category === 'DRUG' || m.category === 'DRUG_INSTRUCTIONS' || m.category === 'RX_NOTES');
+      return m.category === 'DRUG' || m.category === 'DRUG_INSTRUCTIONS' || m.category === 'RX_NOTES';
     }
     if (activeFilter === 'DIAGNOSIS') {
-      return item.matches.some((m) => m.category === 'DIAGNOSIS');
+      return m.category === 'DIAGNOSIS';
     }
     if (activeFilter === 'INVESTIGATIONS') {
-      return item.matches.some((m) => m.category === 'INVESTIGATIONS');
+      return m.category === 'INVESTIGATIONS';
     }
     if (activeFilter === 'HISTORY') {
-      return item.matches.some((m) => m.category === 'HISTORY' || m.category === 'COMPLAINT');
+      return m.category === 'HISTORY' || m.category === 'COMPLAINT';
     }
     return true;
-  });
+  };
+
+  const filteredResults = results
+    .map((item) => ({
+      ...item,
+      matches: activeFilter === 'ALL' ? item.matches : item.matches.filter(doesMatchCategoryFilter),
+    }))
+    .filter((item) => item.matches.length > 0);
 
   return (
     <div className="space-y-6 select-none" dir={dir}>

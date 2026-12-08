@@ -15,10 +15,12 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const q = searchParams.get('q') || '';
+    const limit = searchParams.get('limit') || '';
 
     const apiUrl = process.env.API_URL || 'http://localhost:4000/api/v1';
     const url = new URL(`${apiUrl}/drugs`);
     if (q) url.searchParams.set('q', q);
+    if (limit) url.searchParams.set('limit', limit);
 
     const res = await fetch(url.toString(), {
       method: 'GET',

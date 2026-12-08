@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { filterAndRankDrugs } from '@/shared/utils/search.utils';
 import { getPatientPrescriptionHistoryAction } from '../apis/examination.action';
 import {
   PrescriptionMedicine,
@@ -612,34 +613,40 @@ export function PrescriptionView({
       })
       .catch(() => {});
 
-    fetch('/api/drugs')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isMounted || !data) return;
-        const list = Array.isArray(data.payload)
-          ? data.payload
-          : Array.isArray(data.data)
-          ? data.data
-          : Array.isArray(data)
-          ? data
-          : [];
-        setSavedDrugs(
-          list.map((d: any) => ({
-            id: d.id || d._id,
-            drugName: d.name || d.drugName,
-            form: d.form || 'Tablet',
-            concentration: d.concentration || '',
-            dose: d.dose || '',
-            frequency: d.frequency || '',
-            duration: d.duration || '',
-            instructions: d.instructions || '',
-            usageCount: d.usageCount || 0,
-          }))
-        );
-      })
-      .catch((e) => console.warn('Failed to load saved drugs', e));
+    const fetchSavedDrugs = () => {
+      fetch('/api/drugs?limit=1000')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!isMounted || !data) return;
+          const list = Array.isArray(data.payload)
+            ? data.payload
+            : Array.isArray(data.data)
+            ? data.data
+            : Array.isArray(data)
+            ? data
+            : [];
+          setSavedDrugs(
+            list.map((d: any) => ({
+              id: d.id || d._id,
+              drugName: d.name || d.drugName,
+              form: d.form || 'Tablet',
+              concentration: d.concentration || '',
+              dose: d.dose || '',
+              frequency: d.frequency || '',
+              duration: d.duration || '',
+              instructions: d.instructions || '',
+              usageCount: d.usageCount || 0,
+            }))
+          );
+        })
+        .catch((e) => console.warn('Failed to load saved drugs', e));
+    };
+
+    fetchSavedDrugs();
+    window.addEventListener('clinic:drugs-updated', fetchSavedDrugs);
     return () => {
       isMounted = false;
+      window.removeEventListener('clinic:drugs-updated', fetchSavedDrugs);
     };
   }, []);
 
@@ -680,15 +687,9 @@ export function PrescriptionView({
     return list;
   }, [savedDrugs]);
 
-  // 4. فلترة الأدوية في الشريط العلوي حسب البحث السريع
+  // 4. فلترة وترتيب الأدوية في الشريط العلوي حسب دقة التطابق
   const filteredChips = useMemo(() => {
-    if (!drugSearchQuery.trim()) return combinedSuggestions;
-    const q = drugSearchQuery.trim().toLowerCase();
-    return combinedSuggestions.filter((d) =>
-      d.drugName.toLowerCase().includes(q) ||
-      (d.concentration && d.concentration.toLowerCase().includes(q)) ||
-      (d.dose && d.dose.toLowerCase().includes(q))
-    );
+    return filterAndRankDrugs(combinedSuggestions, drugSearchQuery);
   }, [combinedSuggestions, drugSearchQuery]);
 
   // 5. اختيار دواء مقترح لتعبئة حقول السطر المحدد بضغطة واحدة
@@ -1157,13 +1158,8 @@ export function PrescriptionView({
                     {/* قائمة الاقتراحات المنسدلة لاسم الدواء */}
                     {activeDropdownRowId === item.id && (
                       <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 max-h-56 overflow-y-auto divide-y divide-slate-100 animate-in fade-in-50">
-                        {combinedSuggestions
-                          .filter((sug) =>
-                            !item.drugName.trim() ||
-                            sug.drugName.toLowerCase().includes(item.drugName.trim().toLowerCase()) ||
-                            (sug.dose && sug.dose.toLowerCase().includes(item.drugName.trim().toLowerCase()))
-                          )
-                          .slice(0, 8)
+                        {filterAndRankDrugs(combinedSuggestions, item.drugName)
+                          .slice(0, 12)
                           .map((sug, sIdx) => (
                             <div
                               key={sug.id || `${sug.drugName}-${sIdx}`}

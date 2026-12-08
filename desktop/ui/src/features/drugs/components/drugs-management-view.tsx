@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { DrugItem, DrugAnalyticsData } from '../types/drug.types';
 import { parseDoseShortcut, adaptDoseToNewForm } from '@/features/examination/utils/prescription-formatter';
+import { filterAndRankDrugs } from '@/shared/utils/search.utils';
 
 const FORM_OPTIONS = [
   'Tablet',
@@ -251,7 +252,7 @@ export function DrugsManagementView() {
   const fetchDrugs = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/drugs?limit=300');
+      const res = await fetch('/api/drugs?limit=1000');
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data.payload)
@@ -406,6 +407,7 @@ export function DrugsManagementView() {
           toast.success(tr('✓ تم تحديث بيانات الدواء بنجاح', '✓ Medication updated successfully'));
           setIsModalOpen(false);
           fetchDrugs();
+          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
         } else {
           toast.error(tr('تعذر تحديث الدواء', 'Failed to update medication'));
         }
@@ -430,6 +432,7 @@ export function DrugsManagementView() {
           toast.success(tr('✓ تمت إضافة الدواء الجديد بنجاح', '✓ New medication added successfully'));
           setIsModalOpen(false);
           fetchDrugs();
+          window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
         } else {
           toast.error(
             tr(
@@ -464,6 +467,7 @@ export function DrugsManagementView() {
       if (res.ok) {
         toast.success(tr(`تم حذف "${drug.name}" بنجاح`, `Deleted "${drug.name}" successfully`));
         setDrugs((prev) => prev.filter((d) => d.id !== drug.id));
+        window.dispatchEvent(new CustomEvent('clinic:drugs-updated'));
       } else {
         toast.error(tr('تعذر حذف الدواء', 'Failed to delete medication'));
       }
@@ -495,17 +499,9 @@ export function DrugsManagementView() {
     }
   };
 
-  // Filtered Drugs in Catalog
+  // Filtered Drugs in Catalog (ranked by relevance + multi-word & Arabic normalization)
   const filteredDrugs = useMemo(() => {
-    if (!searchQuery.trim()) return drugs;
-    const q = searchQuery.toLowerCase().trim();
-    return drugs.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) ||
-        (d.form && d.form.toLowerCase().includes(q)) ||
-        (d.concentration && d.concentration.toLowerCase().includes(q)) ||
-        (d.instructions && d.instructions.toLowerCase().includes(q))
-    );
+    return filterAndRankDrugs(drugs, searchQuery);
   }, [drugs, searchQuery]);
 
   return (

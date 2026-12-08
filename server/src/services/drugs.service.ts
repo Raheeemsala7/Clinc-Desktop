@@ -44,7 +44,7 @@ const DEFAULT_DRUG_FORMS: Array<{ name: string; nameAr: string; defaultDose: str
 ];
 
 export class DrugsService {
-  static async searchDrugs(query = '', limit = 100) {
+  static async searchDrugs(query = '', limit = 1000) {
     const filter: any = { isActive: true };
 
     if (query.trim()) {

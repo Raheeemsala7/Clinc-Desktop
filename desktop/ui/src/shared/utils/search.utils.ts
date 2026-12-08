@@ -1,0 +1,132 @@
+/**
+ * أدوات مساعدة لتوحيد النصوص العربية والإنجليزية وترتيب نتائج البحث حسب الدقة.
+ */
+
+export function normalizeSearchText(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .toString()
+    .trim()
+    .toLowerCase()
+    // إزالة التشكيل العربي
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    // توحيد الألف والهمزات
+    .replace(/[أإآ]/g, 'ا')
+    // توحيد التاء المربوطة والهاء
+    .replace(/ة/g, 'ه')
+    // توحيد الألف المقصورة والياء
+    .replace(/ى/g, 'ي')
+    // توحيد المسافات
+    .replace(/\s+/g, ' ');
+}
+
+export function tokenizeSearchQuery(query?: string | null): string[] {
+  const norm = normalizeSearchText(query);
+  if (!norm) return [];
+  return norm.split(' ').filter(Boolean);
+}
+
+/**
+ * حساب درجة تطابق دواء مع عبارة بحث.
+ * يعيد -1 إذا لم تتطابق جميع كلمات البحث، أو رقم >= 0 يمثل قوة التطابق.
+ */
+export function scoreDrugMatch(
+  drug: {
+    name?: string;
+    drugName?: string;
+    form?: string;
+    concentration?: string;
+    dose?: string;
+    instructions?: string;
+    usageCount?: number;
+  },
+  rawQuery: string
+): number {
+  const normQuery = normalizeSearchText(rawQuery);
+  if (!normQuery) return 0;
+
+  const tokens = normQuery.split(' ').filter(Boolean);
+  if (tokens.length === 0) return 0;
+
+  const name = normalizeSearchText(drug.drugName || drug.name || '');
+  const concentration = normalizeSearchText(drug.concentration || '');
+  const form = normalizeSearchText(drug.form || '');
+  const dose = normalizeSearchText(drug.dose || '');
+  const instructions = normalizeSearchText(drug.instructions || '');
+  const combined = `${name} ${concentration} ${form} ${dose} ${instructions}`.trim();
+
+  // يجب أن تتطابق كل كلمات البحث في بيانات الدواء
+  for (const token of tokens) {
+    if (!combined.includes(token)) {
+      return -1;
+    }
+  }
+
+  let score = 0;
+
+  // 1. تطابق تام مع اسم الدواء
+  if (name === normQuery) {
+    score += 1000;
+  } else if (name.startsWith(normQuery)) {
+    // اسم الدواء يبدأ بعبارة البحث كاملة
+    score += 600;
+  } else if (name.includes(normQuery)) {
+    score += 300;
+  }
+
+  // 2. تقييم كل كلمة على حدة
+  const nameWords = name.split(/[\s\-_/().]+/).filter(Boolean);
+  for (const token of tokens) {
+    if (nameWords.some((w) => w === token)) {
+      score += 250;
+    } else if (nameWords.some((w) => w.startsWith(token))) {
+      score += 180;
+    } else if (name.includes(token)) {
+      score += 90;
+    } else if (concentration.includes(token)) {
+      score += 50;
+    } else if (form.includes(token)) {
+      score += 35;
+    } else if (dose.includes(token) || instructions.includes(token)) {
+      score += 15;
+    }
+  }
+
+  // ترجيح بسيط لعدد مرات الاستخدام عند تساوي قوة التطابق
+  score += Math.min(drug.usageCount || 0, 50) * 0.1;
+
+  return score;
+}
+
+export function filterAndRankDrugs<
+  T extends {
+    name?: string;
+    drugName?: string;
+    form?: string;
+    concentration?: string;
+    dose?: string;
+    instructions?: string;
+    usageCount?: number;
+  }
+>(drugs: T[], rawQuery: string): T[] {
+  if (!rawQuery.trim()) return drugs;
+
+  const scored: Array<{ item: T; score: number }> = [];
+  for (const item of drugs) {
+    const score = scoreDrugMatch(item, rawQuery);
+    if (score >= 0) {
+      scored.push({ item, score });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const usageDiff = (b.item.usageCount || 0) - (a.item.usageCount || 0);
+    if (usageDiff !== 0) return usageDiff;
+    const nameA = (a.item.drugName || a.item.name || '').toLowerCase();
+    const nameB = (b.item.drugName || b.item.name || '').toLowerCase();
+    return nameA.localeCompare(nameB);
+  });
+
+  return scored.map((s) => s.item);
+}
