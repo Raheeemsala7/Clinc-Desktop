@@ -4,9 +4,31 @@
  */
 
 /**
+ * هل الشكل الدوائي يُقاس بوحدة السنتيمتر المكعب (سم) بشكل متغير (شراب، معلق، محلول فموي، أو نوع مخصص بوحدة سم)؟
+ */
+export function isCmLiquidForm(form?: string, formDefaultDose?: string): boolean {
+  const norm = (form || '').toLowerCase();
+  if (norm.includes('nebulizer') || norm.includes('inhalation') || norm.includes('mouthwash') || norm.includes('gargle')) {
+    return false;
+  }
+  if (
+    norm.includes('syrup') ||
+    norm.includes('suspension') ||
+    norm.includes('oral solution') ||
+    norm.includes('solution') ||
+    norm.includes('شراب') ||
+    norm.includes('معلق') ||
+    norm.includes('محلول')
+  ) {
+    return true;
+  }
+  return Boolean(formDefaultDose && formDefaultDose.includes('سم'));
+}
+
+/**
  * ترجمة وصياغة الجرعة بناءً على الرقم وشكل الدواء (Form)
  * تراعي نوع الدواء تلقائياً: الحقن تُصاغ كـ "حقنة / حقنتين / 3 حقن"،
- * والأقراص "قرص / قرصين / 3 أقراص"، والنقط "نقطة / نقطتين / 3 نقط"، إلخ.
+ * والأقراص "قرص / قرصين / 3 أقراص"، والنقط "نقطة / نقطتين / 3 نقط"، والأنواع السائلة "X سم"، إلخ.
  */
 export function formatDose(rawDose?: string, form?: string): string {
   if (!rawDose) return '';
@@ -118,22 +140,10 @@ export function formatDose(rawDose?: string, form?: string): string {
     if (num !== null) return `${num} نقط`;
   }
 
-  // د. الشراب والمعلق والمحاليل (Syrup / Suspension / Solution)
-  if (
-    normalizedForm.includes('syrup') ||
-    normalizedForm.includes('suspension') ||
-    normalizedForm.includes('solution') ||
-    normalizedForm.includes('شراب') ||
-    normalizedForm.includes('معلق') ||
-    normalizedForm.includes('محلول')
-  ) {
-    if (num === 1) return '1 ملعقة كبيرة (10 سم)';
-    if (num === 2) return '2 ملعقة كبيرة';
-    if (num === 2.5) return '2.5 سم';
-    if (num === 5) return '5 سم (ملعقة صغيرة)';
-    if (num === 10) return '10 سم (ملعقة كبيرة)';
-    if (num === 15) return '15 سم';
-    if (num !== null && num <= 4) return `${num} ملاعق كبيرة`;
+  // د. الشراب والمعلق والمحاليل الفموية (رقم متغير بالـ سم مباشرةً: 1 سم، 2 سم، 5 سم، 10 سم...)
+  if (isCmLiquidForm(form)) {
+    if (isHalf) return '0.5 سم';
+    if (isOneAndHalf) return '1.5 سم';
     if (num !== null) return `${num} سم`;
   }
 
@@ -457,14 +467,8 @@ export function getDefaultDoseForForm(form?: string): string {
   if (norm.includes('drops') || norm.includes('نقط') || norm.includes('قطرة')) return '3 نقط';
 
   // شراب ومعلق ومحلول
-  if (
-    norm.includes('syrup') ||
-    norm.includes('suspension') ||
-    norm.includes('شراب') ||
-    norm.includes('معلق') ||
-    norm.includes('محلول')
-  ) {
-    return '5 سم (ملعقة صغيرة)';
+  if (isCmLiquidForm(form)) {
+    return '5 سم';
   }
 
   if (norm.includes('capsule') || norm.includes('كبسول')) return '1 كبسولة';
@@ -654,17 +658,11 @@ export function adaptDoseToNewForm(currentDose?: string, newForm?: string): stri
     }
   }
 
-  // 13. التحويل إلى شراب أو معلق أو محلول فموي:
-  if (
-    normForm.includes('syrup') ||
-    normForm.includes('suspension') ||
-    normForm.includes('solution') ||
-    normForm.includes('شراب') ||
-    normForm.includes('معلق') ||
-    normForm.includes('محلول')
-  ) {
-    if (/2|قرصين|كبسولتين/.test(clean)) return '2 ملعقة كبيرة';
-    return '5 سم (ملعقة صغيرة)';
+  // 13. التحويل إلى شراب أو معلق أو محلول فموي (الرقم متغير بالسم):
+  if (isCmLiquidForm(newForm)) {
+    if (/^[0-9.]+\s*(سم|مل|ملي)/.test(clean)) return clean;
+    if (/2|قرصين|كبسولتين/.test(clean)) return '2 سم';
+    return '5 سم';
   }
 
   // 14. التحويل إلى بخاخ:
@@ -1075,17 +1073,24 @@ export function parseDoseShortcut(
 
   if (!rawD || !rawF) return null;
 
-  // 1. ترجمة الجرعة (مع احترام الجرعة الافتراضية المخصصة للنوع الدوائي مثل: 5 سم لـ Suspension)
+  // 1. ترجمة الجرعة: إذا كان النوع يُقاس بالـ "سم" يصبح الرقم متغيراً ومباشراً حسب ما يُكتب في المعادلة (مثال: 2/3/5 -> 2 سم)
   const cleanDefaultDose = formDefaultDose?.trim();
-  const numericDefaultMatch = cleanDefaultDose?.match(/^([0-9.]+)\s*(سم|مل|ملي)$/);
+  const cmForm = isCmLiquidForm(form, cleanDefaultDose);
   const rawNum = parseFloat(rawD);
   let dose = '';
 
-  if (cleanDefaultDose && rawD === '1') {
+  if (cmForm) {
+    if (/^(0\.5|1\/2|½)$/.test(rawD)) {
+      dose = '0.5 سم';
+    } else if (/^(1\.5|1½)$/.test(rawD)) {
+      dose = '1.5 سم';
+    } else if (!isNaN(rawNum) && rawNum > 0) {
+      dose = `${rawNum} سم`;
+    } else {
+      dose = formatDose(rawD, form) || rawD;
+    }
+  } else if (cleanDefaultDose && rawD === '1') {
     dose = cleanDefaultDose;
-  } else if (numericDefaultMatch && !isNaN(rawNum) && rawNum > 0 && rawNum <= 4) {
-    const scaled = Number((parseFloat(numericDefaultMatch[1]) * rawNum).toFixed(2));
-    dose = `${scaled} ${numericDefaultMatch[2]}`;
   } else {
     dose = formatDose(rawD, form) || rawD;
     const normalizedForm = (form || '').toLowerCase();

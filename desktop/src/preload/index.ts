@@ -10,6 +10,7 @@ export interface IElectronAPI {
   startApp: () => Promise<void>;
   openSetup: () => Promise<void>;
   openNewWindow: (urlOrPath: string, windowTitle?: string) => Promise<boolean>;
+  closeIfSecondaryWindow: () => Promise<boolean>;
   saveConfig: (config: { mode: 'server' | 'client'; serverIp?: string; serverPort?: number }) => Promise<any>;
   printPrescription: (htmlContent: string) => Promise<boolean>;
   printReceipt: (htmlContent: string) => Promise<boolean>;
@@ -37,6 +38,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   startApp: () => ipcRenderer.invoke('app:start-app'),
   openSetup: () => ipcRenderer.invoke('app:open-setup'),
   openNewWindow: (urlOrPath: string, windowTitle?: string) => ipcRenderer.invoke('app:open-new-window', urlOrPath, windowTitle),
+  closeIfSecondaryWindow: () => ipcRenderer.invoke('app:close-if-secondary-window'),
   saveConfig: (config: any) => ipcRenderer.invoke('app:save-config', config),
   printPrescription: (html: string) => ipcRenderer.invoke('print:prescription', html),
   printReceipt: (html: string) => ipcRenderer.invoke('print:receipt', html),

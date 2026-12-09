@@ -480,8 +480,21 @@ export function EntExaminationForm({
             'Examination completed and patient transferred to reception for checkout'
           )
         );
-        router.push('/dashboard');
-        router.refresh();
+        const electronApi = (window as any).electronAPI;
+        let closedSecondary = false;
+        if (electronApi?.closeIfSecondaryWindow) {
+          try {
+            closedSecondary = await electronApi.closeIfSecondaryWindow();
+          } catch {}
+        }
+        if (!closedSecondary) {
+          if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
+            window.close();
+          } else {
+            router.push('/dashboard');
+            router.refresh();
+          }
+        }
       } else {
         toast.error(res.message || tr('فشل اعتماد الكشف', 'Failed to finalize examination'));
       }

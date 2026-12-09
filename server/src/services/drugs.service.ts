@@ -5,10 +5,10 @@ const DEFAULT_DRUG_FORMS: Array<{ name: string; nameAr: string; defaultDose: str
   { name: 'ODT', nameAr: 'أقراص تذوب في الفم', defaultDose: 'قرص واحد يذوب بالفم', isCustom: false },
   { name: 'ODF', nameAr: 'شرائط تذوب في الفم', defaultDose: 'شريط واحد يذوب على اللسان', isCustom: false },
   { name: 'Capsule', nameAr: 'كبسولات', defaultDose: '1 كبسولة', isCustom: false },
-  { name: 'Syrup', nameAr: 'شراب', defaultDose: '5 سم (ملعقة صغيرة)', isCustom: false },
-  { name: 'Suspension', nameAr: 'معلق', defaultDose: '5 سم (ملعقة صغيرة)', isCustom: false },
+  { name: 'Syrup', nameAr: 'شراب', defaultDose: '5 سم', isCustom: false },
+  { name: 'Suspension', nameAr: 'معلق', defaultDose: '5 سم', isCustom: false },
   { name: 'Oral Drops', nameAr: 'نقط بالفم', defaultDose: '5 نقط بالفم', isCustom: false },
-  { name: 'Oral Solution', nameAr: 'محلول فموي', defaultDose: '10 سم بالفم', isCustom: false },
+  { name: 'Oral Solution', nameAr: 'محلول فموي', defaultDose: '5 سم', isCustom: false },
   { name: 'Effervescent Tablet', nameAr: 'أقراص فوارة', defaultDose: 'قرص فوار في نصف كوب ماء', isCustom: false },
   { name: 'Chewable Tablet', nameAr: 'أقراص للمضغ', defaultDose: 'قرص للمضغ', isCustom: false },
   { name: 'Sublingual Tablet', nameAr: 'أقراص تحت اللسان', defaultDose: 'قرص تحت اللسان', isCustom: false },
@@ -338,6 +338,11 @@ export class DrugsService {
         // ignore duplicate seed errors
       }
     }
+    // توحيد الصيغ الافتراضية القديمة لـ 10 سم أو ملعقة صغيرة للأنواع السائلة لتكون متغيرة بالسم
+    await DrugForm.updateMany(
+      { isCustom: false, defaultDose: { $in: ['10 سم بالفم', '5 سم (ملعقة صغيرة)'] } },
+      { $set: { defaultDose: '5 سم' } }
+    );
     const customForms = await DrugForm.find().sort({ isCustom: -1, createdAt: 1 });
     return customForms.map((f) => ({
       id: f.id,

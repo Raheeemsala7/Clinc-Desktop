@@ -673,6 +673,21 @@ ipcMain.handle('app:open-new-window', async (event, urlOrPath: string, windowTit
   return true;
 });
 
+ipcMain.handle('app:close-if-secondary-window', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return false;
+  if (mainWindow && !mainWindow.isDestroyed() && win.id === mainWindow.id) {
+    // النافذة الأساسية تبقى مفتوحة دائماً ولا تُغلق عند إنهاء الكشف
+    return false;
+  }
+  win.close();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+  return true;
+});
+
 ipcMain.handle('dialog:select-backup-file', async () => {
   if (!mainWindow) return null;
   const result = await dialog.showOpenDialog(mainWindow, {

@@ -39,6 +39,7 @@ import {
   getDefaultDoseForForm,
   adaptDoseToNewForm,
   parseDoseShortcut,
+  isCmLiquidForm,
 } from '../utils/prescription-formatter';
 import { RxLayout, DEFAULT_RX_LAYOUT } from '../hooks/use-prescription-layout';
 import { usePrescriptionLayout as usePrescriptionLayoutHook } from '../hooks/use-prescription-layout';
@@ -735,6 +736,10 @@ export function PrescriptionView({
     const matchedForm = allDrugForms.find(
       (f) => f.labelEn.toLowerCase() === newForm.toLowerCase() || f.id.toLowerCase() === newForm.toLowerCase()
     );
+    const cmForm = isCmLiquidForm(newForm, matchedForm?.defaultDose);
+    if (cmForm && currentDose && /^[0-9.]+\s*(سم|مل|ملي)\b/.test(currentDose.trim())) {
+      return currentDose.trim();
+    }
     if (matchedForm?.defaultDose && matchedForm.defaultDose.trim()) {
       return matchedForm.defaultDose.trim();
     }
