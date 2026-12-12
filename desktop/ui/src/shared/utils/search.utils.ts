@@ -181,11 +181,60 @@ export function filterAndRankByFields<T>(
 }
 
 /**
- * مزامنة تحديثات الأدوية وأنواعها عبر جميع نوافذ Electron المفتوحة في نفس الوقت
+ * فلترة وترتيب الملاحظات والإرشادات المحفوظة حسب قوة التطابق وعدد مرات الاستخدام.
  */
-export function emitClinicSyncEvent(topic: 'drugs' | 'drug-forms') {
+export function filterAndRankClinicNotes<
+  T extends { text: string; usageCount?: number }
+>(notes: T[], rawQuery: string): T[] {
+  const normQuery = normalizeSearchText(rawQuery);
+  if (!normQuery) return notes;
+
+  const tokens = normQuery.split(' ').filter(Boolean);
+  if (tokens.length === 0) return notes;
+
+  const scored: Array<{ item: T; score: number }> = [];
+
+  for (const item of notes) {
+    const primary = normalizeSearchText(item.text);
+    if (!tokens.every((tok) => primary.includes(tok))) {
+      continue;
+    }
+
+    let score = 0;
+    if (primary === normQuery) score += 1000;
+    else if (primary.startsWith(normQuery)) score += 600;
+    else if (primary.includes(normQuery)) score += 300;
+
+    const words = primary.split(/[\s\-_/().،,]+/).filter(Boolean);
+    for (const tok of tokens) {
+      if (words.some((w) => w === tok)) score += 200;
+      else if (words.some((w) => w.startsWith(tok))) score += 130;
+      else score += 60;
+    }
+
+    score += Math.min(item.usageCount || 0, 50) * 0.1;
+    scored.push({ item, score });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return (b.item.usageCount || 0) - (a.item.usageCount || 0);
+  });
+
+  return scored.map((s) => s.item);
+}
+
+/**
+ * مزامنة تحديثات الأدوية وأنواعها وإرشادات المرضى عبر جميع نوافذ Electron المفتوحة في نفس الوقت
+ */
+export function emitClinicSyncEvent(topic: 'drugs' | 'drug-forms' | 'notes') {
   if (typeof window === 'undefined') return;
-  const eventName = topic === 'drugs' ? 'clinic:drugs-updated' : 'clinic:drug-forms-updated';
+  const eventName =
+    topic === 'drugs'
+      ? 'clinic:drugs-updated'
+      : topic === 'drug-forms'
+      ? 'clinic:drug-forms-updated'
+      : 'clinic:notes-updated';
   window.dispatchEvent(new CustomEvent(eventName));
   try {
     if (typeof BroadcastChannel !== 'undefined') {
@@ -198,11 +247,15 @@ export function emitClinicSyncEvent(topic: 'drugs' | 'drug-forms') {
 
 export function subscribeClinicSyncEvent(
   onDrugsUpdated: () => void,
-  onFormsUpdated: () => void
+  onFormsUpdated: () => void,
+  onNotesUpdated?: () => void
 ): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('clinic:drugs-updated', onDrugsUpdated);
   window.addEventListener('clinic:drug-forms-updated', onFormsUpdated);
+  if (onNotesUpdated) {
+    window.addEventListener('clinic:notes-updated', onNotesUpdated);
+  }
 
   let ch: BroadcastChannel | null = null;
   try {
@@ -211,6 +264,7 @@ export function subscribeClinicSyncEvent(
       ch.onmessage = (ev) => {
         if (ev?.data?.topic === 'drugs') onDrugsUpdated();
         else if (ev?.data?.topic === 'drug-forms') onFormsUpdated();
+        else if (ev?.data?.topic === 'notes' && onNotesUpdated) onNotesUpdated();
       };
     }
   } catch {}
@@ -218,6 +272,9 @@ export function subscribeClinicSyncEvent(
   return () => {
     window.removeEventListener('clinic:drugs-updated', onDrugsUpdated);
     window.removeEventListener('clinic:drug-forms-updated', onFormsUpdated);
+    if (onNotesUpdated) {
+      window.removeEventListener('clinic:notes-updated', onNotesUpdated);
+    }
     if (ch) {
       try {
         ch.close();

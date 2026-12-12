@@ -58,6 +58,31 @@ export class DrugsController {
     await DrugsService.deleteForm(id);
     sendSuccess(res, { success: true, message: 'تم حذف الشكل الدوائي بنجاح' });
   });
+
+  getNotes = asyncHandler(async (req: Request, res: Response) => {
+    const q = (req.query.q as string) || '';
+    const parsedLimit = req.query.limit ? parseInt(req.query.limit as string, 10) : 500;
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 500;
+    const notes = await DrugsService.searchNotes(q, limit);
+    sendSuccess(res, notes);
+  });
+
+  saveNote = asyncHandler(async (req: Request, res: Response) => {
+    const note = await DrugsService.saveNote(req.body);
+    sendSuccess(res, note, { message: 'تم حفظ الملاحظة في القائمة بنجاح' });
+  });
+
+  updateNote = asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const note = await DrugsService.updateNote(id, req.body);
+    sendSuccess(res, note, { message: 'تم تحديث الملاحظة بنجاح' });
+  });
+
+  deleteNote = asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    await DrugsService.deleteNote(id);
+    sendSuccess(res, { success: true, message: 'تم حذف الملاحظة من القائمة بنجاح' });
+  });
 }
 
 export const drugsController = new DrugsController();

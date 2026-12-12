@@ -1,4 +1,15 @@
-import { Drug, DrugForm, Prescription } from '../models';
+import { ClinicNote, Drug, DrugForm, Prescription, Setting } from '../models';
+
+const DEFAULT_CLINIC_NOTES: string[] = [
+  'الإكثار من شرب المياه (2-3 لتر يوميا)',
+  'تجنب المأكولات الحارة- الدسمة- المياه الغازية- الحمضيات- القهوة- الزنجبيل- النعناع',
+  'تجنب النوم بعد الطعام مباشرة (فاصل زمني 3 ساعات)',
+  'متابعة التنفس أثناء النوم',
+  'CBC, PT, PTT, INR, SGPT, Creat., Random bl sugar',
+  'الراحة الصوتية التامة وتجنب التحدث بصوت مرتفع',
+  'استنشاق بخار ماء دافئ وتجنب التيارات الهوائية المباشرة والأتربة',
+  'عدم استخدام أعواد تنظيف الأذن أو إدخال الماء للأذن',
+];
 
 const DEFAULT_DRUG_FORMS: Array<{ name: string; nameAr: string; defaultDose: string; isCustom: boolean }> = [
   { name: 'Tablet', nameAr: 'أقراص', defaultDose: 'قرص واحد', isCustom: false },
@@ -428,6 +439,135 @@ export class DrugsService {
 
   static async deleteForm(id: string) {
     await DrugForm.findByIdAndDelete(id);
+    return { success: true };
+  }
+
+  private static async seedDefaultNotesIfNeeded() {
+    const existingCount = await ClinicNote.countDocuments();
+    if (existingCount > 0) return;
+
+    const alreadySeeded = await Setting.findById('clinic_notes_seeded_v1');
+    if (alreadySeeded) return;
+
+    try {
+      await ClinicNote.insertMany(
+        DEFAULT_CLINIC_NOTES.map((text, idx) => ({
+          text,
+          usageCount: DEFAULT_CLINIC_NOTES.length - idx,
+          isActive: true,
+        })),
+        { ordered: false }
+      );
+    } catch {
+      // ignore duplicate seed errors
+    }
+
+    await Setting.findByIdAndUpdate(
+      'clinic_notes_seeded_v1',
+      { $set: { value: 'true' } },
+      { upsert: true }
+    );
+  }
+
+  static async searchNotes(query = '', limit = 500) {
+    await DrugsService.seedDefaultNotesIfNeeded();
+
+    const filter: any = { isActive: true };
+    if (query.trim()) {
+      const tokens = query.trim().split(/\s+/).filter(Boolean);
+      const buildTokenRegex = (tok: string) => {
+        const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const flexible = escaped
+          .replace(/[اأإآ]/g, '[اأإآ]')
+          .replace(/[هة]/g, '[هة]')
+          .replace(/[يى]/g, '[يى]');
+        return { text: new RegExp(flexible, 'i') };
+      };
+      if (tokens.length === 1) {
+        Object.assign(filter, buildTokenRegex(tokens[0]));
+      } else if (tokens.length > 1) {
+        filter.$and = tokens.map((tok) => buildTokenRegex(tok));
+      }
+    }
+
+    const notes = await ClinicNote.find(filter)
+      .sort({ usageCount: -1, updatedAt: -1, text: 1 })
+      .limit(limit);
+
+    return notes.map((n) => ({
+      id: n.id,
+      text: n.text,
+      usageCount: n.usageCount || 0,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+    }));
+  }
+
+  static async saveNote(dto: { text: string; incrementUsage?: boolean }) {
+    const cleaned = String(dto?.text || '')
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (cleaned.length < 2) return null;
+
+    const escaped = cleaned.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const existing = await ClinicNote.findOne({
+      text: { $regex: `^${escaped}$`, $options: 'i' },
+    });
+
+    if (existing) {
+      existing.isActive = true;
+      if (dto.incrementUsage) {
+        existing.usageCount = (existing.usageCount || 0) + 1;
+      }
+      await existing.save();
+      return {
+        id: existing.id,
+        text: existing.text,
+        usageCount: existing.usageCount || 0,
+        createdAt: existing.createdAt,
+        updatedAt: existing.updatedAt,
+      };
+    }
+
+    const created = await ClinicNote.create({
+      text: cleaned,
+      usageCount: 1,
+      isActive: true,
+    });
+
+    return {
+      id: created.id,
+      text: created.text,
+      usageCount: created.usageCount || 1,
+      createdAt: created.createdAt,
+      updatedAt: created.updatedAt,
+    };
+  }
+
+  static async updateNote(id: string, dto: { text?: string }) {
+    const cleaned = String(dto?.text || '')
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (cleaned.length < 2) return null;
+
+    const updated = await ClinicNote.findByIdAndUpdate(
+      id,
+      { $set: { text: cleaned, isActive: true } },
+      { new: true }
+    );
+    return updated
+      ? {
+          id: updated.id,
+          text: updated.text,
+          usageCount: updated.usageCount || 0,
+          createdAt: updated.createdAt,
+          updatedAt: updated.updatedAt,
+        }
+      : null;
+  }
+
+  static async deleteNote(id: string) {
+    await ClinicNote.findByIdAndDelete(id);
     return { success: true };
   }
 }

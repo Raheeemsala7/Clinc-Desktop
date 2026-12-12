@@ -59,3 +59,25 @@ const DrugFormSchema = new Schema(
 );
 
 export const DrugForm = mongoose.models.DrugForm || mongoose.model<IDrugForm>('DrugForm', DrugFormSchema);
+
+export interface IClinicNote extends Document {
+  id: string;
+  text: string;
+  usageCount: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const ClinicNoteSchema = new Schema(
+  {
+    _id: { type: String, default: uuidv4 },
+    text: { type: String, required: true, unique: true, trim: true },
+    usageCount: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true, toJSON: transformOptions, toObject: transformOptions }
+);
+
+export const ClinicNote =
+  mongoose.models.ClinicNote || mongoose.model<IClinicNote>('ClinicNote', ClinicNoteSchema);

@@ -27,6 +27,7 @@ import { EntExaminationData } from '../types/ent-examination.types';
 import { EntPaperSheet } from './ent-paper-sheet';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
 import { emitClinicSyncEvent } from '@/shared/utils/search.utils';
+import { syncUntrackedClinicNotes } from '../utils/saved-notes';
 import { usePrescriptionLayout } from '../hooks/use-prescription-layout';
 import {
   saveAppointmentExaminationAction,
@@ -308,6 +309,7 @@ export function EntExaminationForm({
     try {
       const res = await updatePatientAction(patientId, { fileNumber: nextCode });
       if (res.status) {
+        void syncUntrackedClinicNotes(examData.treatmentNotes);
         toast.success(
           tr(
             `تم تحديث كود المريض إلى #${nextCode}`,
@@ -342,6 +344,7 @@ export function EntExaminationForm({
     try {
       const res = await admitAppointmentAction(targetApptId);
       if (res.status) {
+        void syncUntrackedClinicNotes(examData.treatmentNotes);
         toast.success(
           tr('تم إدخال المريض وبدء الكشف بنجاح 🚪', 'Patient admitted and examination started 🚪')
         );
@@ -391,6 +394,9 @@ export function EntExaminationForm({
             minute: '2-digit',
           })
         );
+        if (showToast) {
+          void syncUntrackedClinicNotes(examData.treatmentNotes);
+        }
         if (activeTab === 'prescription' && examData.prescriptionItems?.some((it) => it.drugName?.trim())) {
           emitClinicSyncEvent('drugs');
         }
@@ -474,6 +480,7 @@ export function EntExaminationForm({
         examData
       );
       if (res.status) {
+        void syncUntrackedClinicNotes(examData.treatmentNotes);
         toast.success(
           tr(
             'تم إنهاء الكشف بنجاح ونقل المريض للاستقبال لتسوية الحساب',

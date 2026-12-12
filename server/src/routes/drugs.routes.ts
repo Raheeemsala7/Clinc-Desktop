@@ -6,6 +6,10 @@ const router = Router();
 router.use(authMiddleware);
 
 router.get('/analytics', requireRoles('ADMIN', 'DOCTOR'), drugsController.getAnalytics);
+router.get('/notes', requireRoles('ADMIN', 'DOCTOR'), drugsController.getNotes);
+router.post('/notes', requireRoles('ADMIN', 'DOCTOR'), drugsController.saveNote);
+router.put('/notes/:id', requireRoles('ADMIN', 'DOCTOR'), drugsController.updateNote);
+router.delete('/notes/:id', requireRoles('ADMIN', 'DOCTOR'), drugsController.deleteNote);
 router.get('/forms', requireRoles('ADMIN', 'DOCTOR'), drugsController.getForms);
 router.post('/forms', requireRoles('ADMIN', 'DOCTOR'), drugsController.saveForm);
 router.put('/forms/:id', requireRoles('ADMIN', 'DOCTOR'), drugsController.updateForm);
