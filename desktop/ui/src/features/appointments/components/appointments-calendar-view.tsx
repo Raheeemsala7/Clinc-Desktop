@@ -10,6 +10,7 @@ import { CalendarDayGridView } from './calendar-day-grid-view';
 import { CalendarWeekGridView } from './calendar-week-grid-view';
 import { CalendarMonthGridView } from './calendar-month-grid-view';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { getClinicTodayDate } from '@/shared/utils/clinic-date';
 
 interface AppointmentsCalendarViewProps {
   data: AppointmentsCalendarData;
@@ -33,7 +34,7 @@ export function AppointmentsCalendarView({
   const currentView: CalendarViewMode =
     (searchParams?.get('view') as CalendarViewMode) || initialView || 'week';
   const currentDate =
-    searchParams?.get('date') || initialDate || data.date || new Date().toLocaleDateString('en-CA');
+    searchParams?.get('date') || initialDate || data.date || getClinicTodayDate();
   const currentDoctorId =
     searchParams?.get('doctorId') !== null
       ? (searchParams?.get('doctorId') || '')

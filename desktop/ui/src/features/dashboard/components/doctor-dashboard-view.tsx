@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Clock,
   CheckCircle2,
@@ -24,6 +26,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { openInNewWindow } from '@/shared/utils/open-window';
+import { getClinicTodayDate } from '@/shared/utils/clinic-date';
 import { getAppointmentTypeColorClasses } from '@/features/appointments/constants/booking.constant';
 import { TodayQueueItem } from '@/features/appointments/apis/appointment.api';
 import { AppointmentsCalendarData } from '@/features/appointments/types/calendar';
@@ -31,6 +34,7 @@ import { CalendarDayTimelineView } from '@/features/appointments/components/cale
 import { CalendarDayGridView } from '@/features/appointments/components/calendar-day-grid-view';
 import { CalendarWeekGridView } from '@/features/appointments/components/calendar-week-grid-view';
 import {
+  queueKeys,
   useTodayQueueQuery,
   useDoctorStatusQuery,
   useUpdateDoctorStatusMutation,
@@ -96,16 +100,40 @@ export const DoctorDashboardView = ({
   selectedDate,
 }: DoctorDashboardViewProps) => {
   const { dir, tr } = useAppLocale();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const t = useTranslations('Dashboard.doctor');
   const tDoctorStatus = useTranslations('Dashboard.doctorStatus');
 
+  const initialLiveToday = getClinicTodayDate();
   const [dashboardView, setDashboardView] = useState<'queue' | 'calendar'>(initialView || 'calendar');
   const [currentDate, setCurrentDate] = useState<string>(
-    selectedDate || initialCalendarData?.date || new Date().toLocaleDateString('en-CA')
+    selectedDate ||
+      (initialCalendarData?.date === initialLiveToday
+        ? initialCalendarData.date
+        : initialLiveToday)
   );
-  const [calendarData, setCalendarData] = useState<AppointmentsCalendarData | null>(initialCalendarData || null);
+  const [calendarData, setCalendarData] = useState<AppointmentsCalendarData | null>(
+    selectedDate ||
+      !initialCalendarData?.date ||
+      initialCalendarData.date === initialLiveToday
+      ? initialCalendarData || null
+      : null
+  );
   const [calendarDisplayMode, setCalendarDisplayMode] = useState<'day-grid' | 'grid' | 'timeline'>('day-grid');
   const [isCalendarLoading, setIsCalendarLoading] = useState(false);
+
+  const lastTodayRef = useRef<string>(initialLiveToday);
+  const currentDateRef = useRef<string>(currentDate);
+  const calendarDateRef = useRef<string | undefined>(calendarData?.date);
+
+  useEffect(() => {
+    currentDateRef.current = currentDate;
+  }, [currentDate]);
+
+  useEffect(() => {
+    calendarDateRef.current = calendarData?.date;
+  }, [calendarData?.date]);
 
   const [activeTab, setActiveTab] = useState<'all' | 'waiting' | 'in_progress' | 'done' | 'past'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -117,15 +145,20 @@ export const DoctorDashboardView = ({
     refetch,
   } = useTodayQueueQuery(initialQueue);
 
-  const fetchCalendarForDate = async (newDate: string) => {
+  const fetchCalendarForDate = useCallback(async (newDate: string) => {
     setIsCalendarLoading(true);
     setCurrentDate(newDate);
+    currentDateRef.current = newDate;
     try {
-      const res = await fetch(`/api/calendar?date=${newDate}&view=week`);
+      const res = await fetch(
+        `/api/calendar?date=${encodeURIComponent(newDate)}&view=week`,
+        { cache: 'no-store' }
+      );
       if (res.ok) {
         const json = await res.json();
         if (json.status && json.payload) {
           setCalendarData(json.payload);
+          calendarDateRef.current = json.payload.date;
         }
       }
     } catch (e) {
@@ -133,18 +166,21 @@ export const DoctorDashboardView = ({
     } finally {
       setIsCalendarLoading(false);
     }
-  };
+  }, []);
 
   const handleShiftDate = (days: number) => {
-    const d = new Date(currentDate);
-    d.setDate(d.getDate() + days);
+    const d = new Date(`${currentDate}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
     const dateStr = d.toISOString().slice(0, 10);
     fetchCalendarForDate(dateStr);
   };
 
   const handleResetToToday = () => {
-    const today = new Date().toLocaleDateString('en-CA');
-    fetchCalendarForDate(today);
+    const today = getClinicTodayDate();
+    lastTodayRef.current = today;
+    queryClient.invalidateQueries({ queryKey: queueKeys.all });
+    void Promise.all([refetch(), fetchCalendarForDate(today)]);
+    router.refresh();
   };
 
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
@@ -152,11 +188,101 @@ export const DoctorDashboardView = ({
   const handleRefresh = async () => {
     setIsManualRefreshing(true);
     try {
-      await Promise.all([refetch(), fetchCalendarForDate(currentDate)]);
+      const liveToday = getClinicTodayDate();
+      const prevToday = lastTodayRef.current;
+      const dayChanged = liveToday !== prevToday;
+      lastTodayRef.current = liveToday;
+
+      const isTodayTab =
+        dashboardView === 'queue' || calendarDisplayMode === 'day-grid';
+      const targetDate =
+        selectedDate ||
+        (isTodayTab || dayChanged || currentDateRef.current < liveToday
+          ? liveToday
+          : currentDateRef.current);
+
+      await queryClient.invalidateQueries({ queryKey: queueKeys.all });
+      await Promise.all([refetch(), fetchCalendarForDate(targetDate)]);
+      router.refresh();
     } finally {
       setIsManualRefreshing(false);
     }
   };
+
+  // مزامنة بيانات الخادم عند التحديث فقط إذا كانت تطابق التاريخ المعروض حالياً
+  useEffect(() => {
+    if (!initialCalendarData) return;
+    const liveToday = getClinicTodayDate();
+    const expectedDate = selectedDate || currentDateRef.current;
+    if (
+      initialCalendarData.date === expectedDate &&
+      (selectedDate || expectedDate === liveToday || calendarDisplayMode === 'grid')
+    ) {
+      setCalendarData(initialCalendarData);
+      calendarDateRef.current = initialCalendarData.date;
+    }
+  }, [initialCalendarData, selectedDate, calendarDisplayMode]);
+
+  // الكشف التلقائي عن تغيير اليوم (منتصف الليل / الاستيقاظ من السكون / العودة للنافذة) وتحديث التاريخ والبيانات فوراً
+  useEffect(() => {
+    let isMounted = true;
+
+    const syncWithLiveDate = async () => {
+      if (!isMounted) return;
+      const liveToday = getClinicTodayDate();
+      const prevToday = lastTodayRef.current;
+      const dayChanged = liveToday !== prevToday;
+      const isTodayTab =
+        dashboardView === 'queue' || calendarDisplayMode === 'day-grid';
+      const isStaleTodayDate =
+        !selectedDate &&
+        currentDateRef.current !== liveToday &&
+        (isTodayTab || currentDateRef.current === prevToday);
+      const hasStaleCalendarPayload =
+        !selectedDate &&
+        isTodayTab &&
+        (!calendarDateRef.current || calendarDateRef.current !== liveToday);
+
+      if (dayChanged || isStaleTodayDate || hasStaleCalendarPayload) {
+        lastTodayRef.current = liveToday;
+        const nextDate =
+          selectedDate ||
+          (dayChanged || isStaleTodayDate || hasStaleCalendarPayload
+            ? liveToday
+            : currentDateRef.current);
+
+        await queryClient.invalidateQueries({ queryKey: queueKeys.all });
+        await Promise.all([refetch(), fetchCalendarForDate(nextDate)]);
+        router.refresh();
+      }
+    };
+
+    void syncWithLiveDate();
+
+    const intervalId = window.setInterval(() => {
+      void syncWithLiveDate();
+    }, 15_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithLiveDate();
+      }
+    };
+
+    const handleWindowFocus = () => {
+      void syncWithLiveDate();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [dashboardView, calendarDisplayMode, selectedDate, fetchCalendarForDate, queryClient, refetch, router]);
 
   const calendarBookedSlots = calendarData?.daySlots?.filter((s) => s.isBooked) || [];
   const calendarBookedCount = calendarBookedSlots.reduce(

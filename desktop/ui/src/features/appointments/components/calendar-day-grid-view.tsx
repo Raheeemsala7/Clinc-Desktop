@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -24,6 +24,7 @@ import { DaySlotItem, DaySlotAppointment, WeekAppointmentItem } from '../types/c
 import { TodayQueueItem } from '../apis/appointment.api';
 import { openInNewWindow } from '@/shared/utils/open-window';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { getClinicTodayDate, getClinicCurrentHour } from '@/shared/utils/clinic-date';
 import { formatTime12h, getAppointmentTypeColorClasses, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 export interface CalendarDayGridViewProps {
@@ -106,7 +107,7 @@ export function CalendarDayGridView({
       const monthName = d.toLocaleDateString(localeCode, { month: 'long', timeZone: 'UTC' });
       const year = d.getUTCFullYear();
 
-      const todayIso = new Date().toLocaleDateString('en-CA');
+      const todayIso = getClinicTodayDate();
       const isToday = initialIsToday !== undefined ? initialIsToday : date === todayIso;
 
       return {
@@ -246,10 +247,18 @@ export function CalendarDayGridView({
     };
   }, [dayAppointments, slots]);
 
-  // حساب الساعة الحالية بالـ local time
-  const currentHourNum = useMemo(() => {
-    const now = new Date();
-    return now.getHours();
+  // حساب الساعة الحالية في توقيت العيادة وتحديثها تلقائياً مع مرور الوقت
+  const [currentHourNum, setCurrentHourNum] = useState<number>(() => getClinicCurrentHour());
+
+  useEffect(() => {
+    const syncHour = () => setCurrentHourNum(getClinicCurrentHour());
+    syncHour();
+    const intervalId = window.setInterval(syncHour, 30_000);
+    window.addEventListener('focus', syncHour);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncHour);
+    };
   }, []);
 
   const currentHourStr = useMemo(() => {

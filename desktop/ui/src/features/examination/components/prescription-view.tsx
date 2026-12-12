@@ -143,6 +143,24 @@ export const DURATION_SUGGESTIONS = [
   'لحين انتهاء الأعراض',
 ];
 
+export const DEFAULT_TREATMENT_NOTE_PRESETS = [
+  'الإكثار من شرب المياه (2-3 لتر يوميا)',
+  'تجنب المأكولات الحارة- الدسمة- المياه الغازية- الحمضيات- القهوة- الزنجبيل- النعناع',
+  'تجنب النوم بعد الطعام مباشرة (فاصل زمني 3 ساعات)',
+  'متابعة التنفس أثناء النوم',
+  'CBC, PT, PTT, INR, SGPT, Creat., Random bl sugar',
+  'الراحة الصوتية التامة وتجنب التحدث بصوت مرتفع',
+  'استنشاق بخار ماء دافئ وتجنب التيارات الهوائية المباشرة والأتربة',
+  'عدم استخدام أعواد تنظيف الأذن أو إدخال الماء للأذن',
+];
+
+type SuggestionField =
+  | 'dose'
+  | 'concentration'
+  | 'frequency'
+  | 'duration'
+  | 'treatmentNotes';
+
 interface PrescriptionViewProps {
   examData: EntExaminationData;
   patient: any;
@@ -260,29 +278,21 @@ export function PrescriptionView({
   const [customForms, setCustomForms] = useState<DrugFormOption[]>([]);
   const [deletedFormIds, setDeletedFormIds] = useState<string[]>([]);
 
-  // 2. الاقتراحات المخصصة والمحذوفة (الجرعة، التركيز، التكرار، المدة)
-  const [customSuggestions, setCustomSuggestions] = useState<{
-    dose: string[];
-    concentration: string[];
-    frequency: string[];
-    duration: string[];
-  }>({
+  // 2. الاقتراحات المخصصة والمحذوفة (الجرعة، التركيز، التكرار، المدة، والملاحظات العامة)
+  const [customSuggestions, setCustomSuggestions] = useState<Record<SuggestionField, string[]>>({
     dose: [],
     concentration: [],
     frequency: [],
     duration: [],
+    treatmentNotes: [],
   });
 
-  const [deletedSuggestions, setDeletedSuggestions] = useState<{
-    dose: string[];
-    concentration: string[];
-    frequency: string[];
-    duration: string[];
-  }>({
+  const [deletedSuggestions, setDeletedSuggestions] = useState<Record<SuggestionField, string[]>>({
     dose: [],
     concentration: [],
     frequency: [],
     duration: [],
+    treatmentNotes: [],
   });
 
   // قراءة الاقتراحات والمحذوفات من LocalStorage
@@ -309,6 +319,7 @@ export function PrescriptionView({
             concentration: Array.isArray(parsed.concentration) ? parsed.concentration : [],
             frequency: Array.isArray(parsed.frequency) ? parsed.frequency : [],
             duration: Array.isArray(parsed.duration) ? parsed.duration : [],
+            treatmentNotes: Array.isArray(parsed.treatmentNotes) ? parsed.treatmentNotes : [],
           });
         }
       }
@@ -322,6 +333,7 @@ export function PrescriptionView({
             concentration: Array.isArray(parsed.concentration) ? parsed.concentration : [],
             frequency: Array.isArray(parsed.frequency) ? parsed.frequency : [],
             duration: Array.isArray(parsed.duration) ? parsed.duration : [],
+            treatmentNotes: Array.isArray(parsed.treatmentNotes) ? parsed.treatmentNotes : [],
           });
         }
       }
@@ -334,7 +346,7 @@ export function PrescriptionView({
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     type: 'suggestion' | 'form';
-    field?: 'dose' | 'concentration' | 'frequency' | 'duration';
+    field?: SuggestionField;
     title: string;
     label: string;
     placeholder: string;
@@ -369,7 +381,7 @@ export function PrescriptionView({
   };
 
   const openAddSuggestionModal = (
-    field: 'dose' | 'concentration' | 'frequency' | 'duration',
+    field: SuggestionField,
     titleAr: string,
     placeholder = ''
   ) => {
@@ -541,7 +553,7 @@ export function PrescriptionView({
   }, [dbForms, customForms, deletedFormIds]);
 
   const handleRemoveSuggestion = (
-    field: 'dose' | 'concentration' | 'frequency' | 'duration',
+    field: SuggestionField,
     val: string
   ) => {
     // 1. الحذف من الاقتراحات المخصصة إن وجدت
@@ -586,6 +598,59 @@ export function PrescriptionView({
       ),
     [customSuggestions.duration, deletedSuggestions.duration]
   );
+
+  const allTreatmentNotePresets = useMemo(
+    () =>
+      Array.from(
+        new Set([...DEFAULT_TREATMENT_NOTE_PRESETS, ...customSuggestions.treatmentNotes])
+      ).filter((x) => !deletedSuggestions.treatmentNotes.includes(x)),
+    [customSuggestions.treatmentNotes, deletedSuggestions.treatmentNotes]
+  );
+
+  const selectedTreatmentNoteLines = useMemo(
+    () =>
+      new Set(
+        (examData.treatmentNotes || '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+      ),
+    [examData.treatmentNotes]
+  );
+
+  const handleToggleTreatmentNotePreset = (preset: string) => {
+    const cleanPreset = preset.trim();
+    if (!cleanPreset) return;
+    const isAdding = !selectedTreatmentNoteLines.has(cleanPreset);
+
+    onChange((prev) => {
+      const current = prev.treatmentNotes || '';
+      const lines = current
+        .split(/\r?\n/)
+        .map((line) => line.trimEnd())
+        .filter((line) => line.trim().length > 0);
+      const alreadyExists = lines.some((line) => line.trim() === cleanPreset);
+      const nextLines = alreadyExists
+        ? lines.filter((line) => line.trim() !== cleanPreset)
+        : [...lines, cleanPreset];
+
+      return {
+        ...prev,
+        treatmentNotes: nextLines.join('\n'),
+      };
+    });
+
+    if (isAdding) {
+      window.setTimeout(() => {
+        const el = treatmentNotesRef.current;
+        if (el) {
+          el.focus({ preventScroll: true });
+          const len = el.value.length;
+          el.setSelectionRange(len, len);
+        }
+      }, 20);
+    }
+  };
 
   // حساب اقتراحات الجرعات المخصصة لكل سطر حسب شكل الدواء المختار (حقنة، قرص، بخة، نقط...)
   const getDoseListForRow = (form?: string) => {
@@ -1526,10 +1591,102 @@ export function PrescriptionView({
         )}
 
         {/* ملاحظات وإرشادات الطبيب للمريض */}
-        <div className="pt-3 border-t border-slate-100 space-y-1.5">
-          <label className="font-bold text-xs text-slate-700 block">
-            {tr('ملاحظات وإرشادات عامة للمريض (Treatment Notes):', 'General Patient Notes & Instructions:')}
-          </label>
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="font-bold text-xs text-slate-700">
+                {tr('ملاحظات وإرشادات عامة للمريض (Treatment Notes):', 'General Patient Notes & Instructions:')}
+              </label>
+              <span className="text-[11px] font-semibold text-slate-400">
+                {tr(
+                  'اختر من الإرشادات الجاهزة بالضغط عليها ثم عدّلها بحرية بالأسفل',
+                  'Click presets to insert, then edit freely below'
+                )}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {(examData.treatmentNotes || '').trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange((prev) => ({ ...prev, treatmentNotes: '' }))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
+                  title={tr('مسح جميع الملاحظات المكتوبة', 'Clear all notes')}
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>{tr('مسح الملاحظات', 'Clear Notes')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openAddSuggestionModal(
+                    'treatmentNotes',
+                    tr('ملاحظات وإرشادات للمريض', 'Patient Instructions'),
+                    tr(
+                      'مثال: الراحة التامة وتجنب التعرض للأتربة...',
+                      'e.g. Complete rest and avoid dust exposure...'
+                    )
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#E3F5EE] hover:bg-[#D0E5DC] text-[#074C3A] border border-[#D0E5DC] text-[11px] font-black transition-colors cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>{tr('إضافة ملاحظة للقائمة', 'Add Preset Note')}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* أزرار الملاحظات والإرشادات السريعة القابلة للاختيار */}
+          <div className="flex flex-wrap gap-1.5 p-2.5 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+            {allTreatmentNotePresets.map((note) => {
+              const isSelected = selectedTreatmentNoteLines.has(note.trim());
+              return (
+                <div
+                  key={note}
+                  className={`group inline-flex items-center gap-1 rounded-xl border text-xs font-bold transition-all ${
+                    isSelected
+                      ? 'bg-[#0B7B5E] text-white border-[#0B7B5E] shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-[#0B7B5E]/60 hover:bg-[#E3F5EE]/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTreatmentNotePreset(note)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-start cursor-pointer"
+                    title={
+                      isSelected
+                        ? tr('مضافة في الروشتة — اضغط لإزالتها أو عدّلها في الصندوق', 'Selected — click to remove or edit in box below')
+                        : tr('اضغط لإضافة هذه الملاحظة وتعديلها', 'Click to add this note and customize if needed')
+                    }
+                  >
+                    {isSelected ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
+                    ) : (
+                      <Plus className="w-3 h-3 text-[#0B7B5E] shrink-0" />
+                    )}
+                    <span className="leading-snug">{note}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveSuggestion('treatmentNotes', note);
+                    }}
+                    className={`p-1 rounded-lg transition-colors cursor-pointer me-0.5 ${
+                      isSelected
+                        ? 'text-emerald-100 hover:text-white hover:bg-white/15'
+                        : 'text-slate-300 hover:text-rose-600 hover:bg-rose-50'
+                    }`}
+                    title={tr('حذف هذا الاختصار من القائمة', 'Remove preset from list')}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
           <textarea
             ref={treatmentNotesRef}
             rows={3}
@@ -1540,8 +1697,8 @@ export function PrescriptionView({
               e.target.style.height = `${Math.max(e.target.scrollHeight, 84)}px`;
             }}
             placeholder={tr(
-              'تعليمات إضافية مثل: الراحة التامة، شرب سوائل دافئة، تجنب المأكولات الحارة...',
-              'Additional instructions e.g. complete rest, warm fluids, avoid spicy foods...'
+              'اختر من الإرشادات الجاهزة بالأعلى أو اكتب وعدّل تعليمات المريض هنا بحرية...',
+              'Select presets above or type and customize patient instructions freely here...'
             )}
             className="w-full p-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-sm sm:text-[15px] font-bold text-black placeholder:font-normal leading-relaxed focus:outline-none focus:border-[#0B7B5E] focus:bg-white resize-none overflow-hidden"
           />
