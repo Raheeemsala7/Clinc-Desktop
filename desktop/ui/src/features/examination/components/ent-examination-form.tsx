@@ -32,6 +32,7 @@ import { usePrescriptionLayout } from '../hooks/use-prescription-layout';
 import {
   saveAppointmentExaminationAction,
   finishAndSubmitExamAction,
+  getPatientPrescriptionHistoryAction,
 } from '../apis/examination.action';
 import { admitAppointmentAction } from '@/features/appointments/apis/appointment.action';
 import { updatePatientAction } from '@/features/patient/apis/patient.action';
@@ -167,6 +168,32 @@ export function EntExaminationForm({
   const [isAdmitting, setIsAdmitting] = useState(false);
   const [currentStatus, setCurrentStatus] = useState<string>(appointment?.status || 'IN_PROGRESS');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
+  const [patientRxHistory, setPatientRxHistory] = useState<any[]>([]);
+
+  const targetPatientId =
+    patient?.id || (patient as any)?._id || appointment?.patientId || '';
+  const targetAppointmentId = appointment?.id || appointment?._id || '';
+
+  useEffect(() => {
+    if (!targetPatientId) return;
+    let isMounted = true;
+    getPatientPrescriptionHistoryAction(String(targetPatientId))
+      .then((res) => {
+        if (!isMounted) return;
+        if (res && res.status && res.payload) {
+          const list = Array.isArray(res.payload)
+            ? res.payload
+            : Array.isArray((res.payload as any).data)
+            ? (res.payload as any).data
+            : [];
+          setPatientRxHistory(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [targetPatientId, activeTab]);
 
   // حجم خط استمارة الكشف الطبي مع الحفظ في localStorage
   const [examFontScale, setExamFontScale] = useState<number>(() => {
@@ -818,6 +845,9 @@ export function EntExaminationForm({
           onChange={setExamData}
           onFileNoCommit={handleFileNoCommit}
           onGoToPrescription={handleProceedToPrescription}
+          patientRxHistory={patientRxHistory}
+          currentVisitId={currentVisitId}
+          currentAppointmentId={targetAppointmentId}
           fontScale={examFontScale}
           onFontScaleChange={handleFontScaleChange}
         />
@@ -955,6 +985,9 @@ export function EntExaminationForm({
             patient={effectivePatient}
             doctor={doctor}
             onChange={setExamData}
+            patientRxHistory={patientRxHistory}
+            currentVisitId={currentVisitId}
+            currentAppointmentId={targetAppointmentId}
             isPrintOnly={true}
             fontScale={examFontScale}
           />

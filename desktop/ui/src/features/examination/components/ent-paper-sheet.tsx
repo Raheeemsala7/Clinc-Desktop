@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
+import { Plus, Trash2, Pill } from 'lucide-react';
+import { getClinicTodayDate } from '@/shared/utils/clinic-date';
 import {
   EntExaminationData,
 } from '../types/ent-examination.types';
@@ -19,6 +20,9 @@ interface EntPaperSheetProps {
   onChange: (updater: (prev: EntExaminationData) => EntExaminationData) => void;
   onFileNoCommit?: (nextFileNo: string) => void;
   onGoToPrescription?: () => void;
+  patientRxHistory?: any[];
+  currentVisitId?: string;
+  currentAppointmentId?: string;
   isPrintOnly?: boolean;
   fontScale?: number;
   onFontScaleChange?: (scale: number) => void;
@@ -107,10 +111,68 @@ export function EntPaperSheet({
   onChange,
   onFileNoCommit,
   onGoToPrescription,
+  patientRxHistory = [],
+  currentVisitId,
+  currentAppointmentId,
   isPrintOnly = false,
   fontScale = 100,
   onFontScaleChange,
 }: EntPaperSheetProps) {
+  // تجميع أسماء الأدوية فقط بدون تركيز أو جرعة أو تكرار مرتبة بتاريخ الروشتة
+  const treatmentDrugsByDate = useMemo(() => {
+    const byDate = new Map<string, { names: string[]; seen: Set<string> }>();
+
+    const normalizeDateKey = (rawDate?: string | null): string => {
+      const str = String(rawDate || '').trim();
+      if (!str) return getClinicTodayDate();
+      // ISO date YYYY-MM-DD...
+      const isoMatch = str.match(/^\d{4}-\d{2}-\d{2}/);
+      if (isoMatch) return isoMatch[0];
+      return str.slice(0, 10);
+    };
+
+    const addDrugForDate = (dateKey: string, rawName?: string | null) => {
+      const cleanName = String(rawName || '').trim();
+      if (!cleanName) return;
+      const lower = cleanName.toLowerCase();
+      let bucket = byDate.get(dateKey);
+      if (!bucket) {
+        bucket = { names: [], seen: new Set<string>() };
+        byDate.set(dateKey, bucket);
+      }
+      if (!bucket.seen.has(lower)) {
+        bucket.seen.add(lower);
+        bucket.names.push(cleanName);
+      }
+    };
+
+    // 1. قراءة الأدوية من سجل الروشتات السابقة للمريض (باستثناء الروشتة الحالية قيد التعديل)
+    for (const rx of patientRxHistory) {
+      if (!rx || !Array.isArray(rx.items)) continue;
+      const isCurrentVisit =
+        (currentVisitId && rx.visitId && String(rx.visitId) === String(currentVisitId)) ||
+        (currentAppointmentId &&
+          rx.appointmentId &&
+          String(rx.appointmentId) === String(currentAppointmentId));
+      if (isCurrentVisit) continue;
+
+      const dateKey = normalizeDateKey(rx.visitDate || rx.createdAt);
+      for (const it of rx.items) {
+        addDrugForDate(dateKey, it?.drugName);
+      }
+    }
+
+    // 2. قراءة الأدوية المكتوبة في الروشتة الحالية بتاريخ الكشف الحالي مباشرة
+    const currentDateKey = normalizeDateKey(examData.date);
+    for (const it of examData.prescriptionItems || []) {
+      addDrugForDate(currentDateKey, it?.drugName);
+    }
+
+    return Array.from(byDate.entries())
+      .map(([date, bucket]) => ({ date, drugNames: bucket.names }))
+      .filter((entry) => entry.drugNames.length > 0)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [patientRxHistory, currentVisitId, currentAppointmentId, examData.date, examData.prescriptionItems]);
   // تحديث حقل مباشر
   const setField = <K extends keyof EntExaminationData>(key: K, value: EntExaminationData[K]) => {
     onChange((prev) => ({ ...prev, [key]: value }));
@@ -1302,16 +1364,61 @@ export function EntPaperSheet({
         {/* خط فاصل منقط */}
         <div className="border-b border-dotted border-black my-2 print:my-1" />
 
-        {/* Treatment (ملاحظات العلاج الأساسية بالورقة) */}
-        <div className="space-y-1">
-          <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Treatment:</span>
-          <PaperTextarea
-            rows={2}
-            value={examData.treatmentNotes || ''}
-            onChange={(val) => setField('treatmentNotes', val)}
-            placeholder="ملاحظات وتفاصيل خطة العلاج..."
-            className="text-[12px] leading-6"
-          />
+        {/* Treatment (يعرض تلقائياً أسماء الأدوية فقط مرتبة بتاريخ كتابة الروشتة + ملاحظات خطة العلاج) */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+              Treatment:
+            </span>
+            {!isPrintOnly && onGoToPrescription && (
+              <button
+                type="button"
+                onClick={onGoToPrescription}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0B7B5E] hover:text-[#074C3A] cursor-pointer print:hidden"
+              >
+                <Pill className="w-3.5 h-3.5" />
+                <span>كتابة / تعديل الروشتة</span>
+              </button>
+            )}
+          </div>
+
+          {treatmentDrugsByDate.length > 0 ? (
+            <div
+              className="space-y-1 pl-1"
+              style={{ fontSize: `calc(12px * ${fontScale / 100})` }}
+            >
+              {treatmentDrugsByDate.map((group) => (
+                <div
+                  key={group.date}
+                  className="flex flex-wrap items-baseline gap-2 border-b border-dotted border-black/50 pb-0.5 leading-6"
+                >
+                  <span
+                    dir="ltr"
+                    className="font-mono font-black text-[#074C3A] bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded text-[11px] print:bg-transparent print:border-none print:text-black print:p-0 shrink-0"
+                  >
+                    {group.date}:
+                  </span>
+                  <span className="font-bold text-black">
+                    {group.drugNames.join('  •  ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-400 italic pl-1 print:hidden">
+              تظهر هنا أسماء الأدوية المكتوبة في الروشتة تلقائياً مرتبة بالتاريخ فور إضافتها...
+            </p>
+          )}
+
+          <div className={!(examData.treatmentNotes || '').trim() ? 'print:hidden' : ''}>
+            <PaperTextarea
+              rows={1}
+              value={examData.treatmentNotes || ''}
+              onChange={(val) => setField('treatmentNotes', val)}
+              placeholder="ملاحظات وإرشادات إضافية لخطة العلاج..."
+              className="text-[12px] leading-6"
+            />
+          </div>
         </div>
 
         {/* خط فاصل منقط */}

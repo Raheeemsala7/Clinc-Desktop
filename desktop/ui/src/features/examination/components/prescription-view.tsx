@@ -35,10 +35,12 @@ import {
 } from '@/shared/utils/search.utils';
 import {
   SavedClinicNoteItem,
+  loadCachedClinicNotesSync,
   fetchSavedClinicNotes,
   normalizeClinicNoteText,
   saveClinicNoteIfUntracked,
   syncUntrackedClinicNotes,
+  deleteSavedClinicNote,
 } from '../utils/saved-notes';
 import { getPatientPrescriptionHistoryAction } from '../apis/examination.action';
 import {
@@ -162,8 +164,13 @@ interface NoteRowItem {
   text: string;
 }
 
-const parseNotesToRows = (raw?: string): NoteRowItem[] =>
-  (raw || '')
+const createEmptyNoteRow = (): NoteRowItem => ({
+  id: Math.random().toString(36).substring(2, 9),
+  text: '',
+});
+
+const parseNotesToRows = (raw?: string): NoteRowItem[] => {
+  const parsed = (raw || '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
@@ -171,6 +178,8 @@ const parseNotesToRows = (raw?: string): NoteRowItem[] =>
       id: Math.random().toString(36).substring(2, 9),
       text,
     }));
+  return parsed.length > 0 ? parsed : [createEmptyNoteRow()];
+};
 
 interface PrescriptionViewProps {
   examData: EntExaminationData;
@@ -236,11 +245,14 @@ export function PrescriptionView({
   const { isAr, dir, tr } = useAppLocale();
   const items = examData.prescriptionItems || [];
   const [savedDrugs, setSavedDrugs] = useState<SavedDrugItem[]>([]);
-  const [savedNotes, setSavedNotes] = useState<SavedClinicNoteItem[]>([]);
+  const [savedNotes, setSavedNotes] = useState<SavedClinicNoteItem[]>(() =>
+    loadCachedClinicNotesSync()
+  );
   const [noteRows, setNoteRows] = useState<NoteRowItem[]>(() =>
     parseNotesToRows(examData.treatmentNotes)
   );
   const [activeNoteDropdownRowId, setActiveNoteDropdownRowId] = useState<string | null>(null);
+  const [isNoteSearchFiltering, setIsNoteSearchFiltering] = useState(false);
   const lastEmittedNotesRef = useRef<string>((examData.treatmentNotes || '').trim());
   const [drugSearchQuery, setDrugSearchQuery] = useState('');
   const [activeDropdownRowId, setActiveDropdownRowId] = useState<string | null>(null);
@@ -535,6 +547,7 @@ export function PrescriptionView({
         setIsFormSearchFiltering(false);
         setActiveDropdownRowId(null);
         setActiveNoteDropdownRowId(null);
+        setIsNoteSearchFiltering(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -543,6 +556,7 @@ export function PrescriptionView({
         setIsFormSearchFiltering(false);
         setActiveDropdownRowId(null);
         setActiveNoteDropdownRowId(null);
+        setIsNoteSearchFiltering(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -676,12 +690,13 @@ export function PrescriptionView({
   };
 
   const addNoteRow = () => {
-    const newId = Math.random().toString(36).substring(2, 9);
-    setNoteRows((prev) => [...prev, { id: newId, text: '' }]);
-    setActiveNoteDropdownRowId(newId);
+    const newRow = createEmptyNoteRow();
+    setNoteRows((prev) => [...prev, newRow]);
+    setActiveNoteDropdownRowId(newRow.id);
+    setIsNoteSearchFiltering(false);
 
     setTimeout(() => {
-      const el = document.getElementById(`note-row-${newId}`);
+      const el = document.getElementById(`note-row-${newRow.id}`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const input = el.querySelector<HTMLInputElement>('input[data-note-input="text"]');
@@ -701,47 +716,45 @@ export function PrescriptionView({
   const selectSavedNoteForRow = (rowId: string, noteText: string) => {
     updateNoteRowText(rowId, noteText);
     setActiveNoteDropdownRowId(null);
+    setIsNoteSearchFiltering(false);
   };
 
   const removeNoteRow = (rowId: string) => {
     setNoteRows((prev) => {
-      const next = prev.filter((r) => r.id !== rowId);
+      const filtered = prev.filter((r) => r.id !== rowId);
+      const next = filtered.length > 0 ? filtered : [createEmptyNoteRow()];
       syncNoteRowsToExam(next);
       return next;
     });
     if (activeNoteDropdownRowId === rowId) {
       setActiveNoteDropdownRowId(null);
+      setIsNoteSearchFiltering(false);
     }
   };
 
   const clearAllNoteRows = () => {
     lastEmittedNotesRef.current = '';
-    setNoteRows([]);
+    setNoteRows([createEmptyNoteRow()]);
     setActiveNoteDropdownRowId(null);
+    setIsNoteSearchFiltering(false);
     onChange((prev) => ({ ...prev, treatmentNotes: '' }));
   };
 
   const handleDeleteSavedNote = async (noteId?: string, noteText?: string) => {
-    if (!noteId) return;
-    try {
-      const res = await fetch(`/api/drugs/notes/${encodeURIComponent(noteId)}`, {
-        method: 'DELETE',
-      });
-      if (res.ok) {
-        setSavedNotes((prev) => prev.filter((n) => n.id !== noteId));
-        emitClinicSyncEvent('notes');
-        toast.success(
-          tr(
-            `تم حذف "${noteText || 'الملاحظة'}" من الإرشادات المحفوظة`,
-            `Removed "${noteText || 'instruction'}" from saved list`
-          )
-        );
-      } else {
-        toast.error(tr('فشل حذف الملاحظة من القائمة', 'Failed to delete saved instruction'));
-      }
-    } catch {
-      toast.error(tr('حدث خطأ أثناء حذف الملاحظة', 'An error occurred while deleting instruction'));
-    }
+    await deleteSavedClinicNote(noteId, noteText);
+    setSavedNotes((prev) =>
+      prev.filter(
+        (n) =>
+          (noteId ? n.id !== noteId : true) &&
+          (noteText ? normalizeSearchText(n.text) !== normalizeSearchText(noteText) : true)
+      )
+    );
+    toast.success(
+      tr(
+        `تم حذف "${noteText || 'الملاحظة'}" من الإرشادات المحفوظة`,
+        `Removed "${noteText || 'instruction'}" from saved list`
+      )
+    );
   };
 
   // حساب اقتراحات الجرعات المخصصة لكل سطر حسب شكل الدواء المختار (حقنة، قرص، بخة، نقط...)
@@ -1723,7 +1736,7 @@ export function PrescriptionView({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {noteRows.length > 0 && (
+              {noteRows.some((r) => r.text.trim().length > 0) && (
                 <button
                   type="button"
                   onClick={clearAllNoteRows}
@@ -1745,179 +1758,206 @@ export function PrescriptionView({
             </div>
           </div>
 
-          {noteRows.length === 0 ? (
-            <div
-              onClick={addNoteRow}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  addNoteRow();
-                }
-              }}
-              className="text-center py-6 px-4 bg-slate-50/60 hover:bg-[#E3F5EE]/30 rounded-2xl border border-dashed border-slate-200 hover:border-[#0B7B5E]/60 space-y-1.5 cursor-pointer transition-colors"
-            >
-              <FileText className="w-6 h-6 text-slate-300 mx-auto" />
-              <p className="text-xs font-bold text-slate-600">
-                {tr(
-                  'لم تتم إضافة أي ملاحظات أو إرشادات للمريض حتى الآن.',
-                  'No patient instructions added yet.'
-                )}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {tr(
-                  'اضغط هنا أو على "إضافة ملاحظة / إرشاد" لاختيارها من الإرشادات المحفوظة أو كتابة إرشاد جديد يُحفظ تلقائياً.',
-                  'Click here or "Add Note / Instruction" to pick from saved instructions or write a new one (auto-saved).'
-                )}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {noteRows.map((row, index) => {
-                const isAlreadySavedNote =
-                  row.text.trim().length >= 2 &&
-                  savedNotes.some(
-                    (n) => normalizeSearchText(n.text) === normalizeSearchText(row.text)
-                  );
-                const matchingSavedNotes = filterAndRankClinicNotes(savedNotes, row.text);
+          <div className="space-y-2.5">
+            {noteRows.map((row, index) => {
+              const isAlreadySavedNote =
+                row.text.trim().length >= 2 &&
+                savedNotes.some(
+                  (n) => normalizeSearchText(n.text) === normalizeSearchText(row.text)
+                );
+              const matchingSavedNotes = isNoteSearchFiltering
+                ? filterAndRankClinicNotes(savedNotes, row.text)
+                : savedNotes;
 
-                return (
-                  <div
-                    key={row.id}
-                    id={`note-row-${row.id}`}
-                    className="p-2.5 bg-white hover:bg-[#E3F5EE]/20 rounded-2xl border border-slate-200 hover:border-[#0B7B5E]/50 transition-all shadow-2xs flex items-center gap-2"
-                  >
-                    <span className="w-7 h-7 rounded-lg bg-[#074C3A] text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                      #{index + 1}
-                    </span>
+              return (
+                <div
+                  key={row.id}
+                  id={`note-row-${row.id}`}
+                  className="p-2.5 bg-white hover:bg-[#E3F5EE]/20 rounded-2xl border border-slate-200 hover:border-[#0B7B5E]/50 transition-all shadow-2xs flex items-center gap-2"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#074C3A] text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                    #{index + 1}
+                  </span>
 
-                    <div className="relative flex-1" data-combobox-root="note">
-                      <input
-                        type="text"
-                        data-note-input="text"
-                        value={row.text}
-                        onFocus={() => setActiveNoteDropdownRowId(row.id)}
-                        onChange={(e) => {
-                          updateNoteRowText(row.id, e.target.value);
-                          setActiveNoteDropdownRowId(row.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void persistNoteIfNew(row.text);
-                            setActiveNoteDropdownRowId(null);
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const val = e.target.value;
-                          window.setTimeout(() => {
-                            void persistNoteIfNew(val);
-                          }, 120);
-                        }}
-                        placeholder={tr(
-                          'اكتب الإرشاد أو الملاحظة للمريض أو اختر من القائمة المحفوظة...',
-                          'Type instruction/note for patient or choose from saved suggestions...'
-                        )}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-bold text-sm text-black placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:ring-1 focus:ring-[#0B7B5E]"
-                      />
-
-                      {/* قائمة الإكمال التلقائي للإرشادات المحفوظة مسبقاً */}
-                      {activeNoteDropdownRowId === row.id && (
-                        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in-50">
-                          {matchingSavedNotes.length === 0 ? (
-                            <div className="px-3 py-2.5 text-xs text-slate-500 font-medium flex items-center justify-between gap-2">
-                              <span>
-                                {tr(
-                                  'إرشاد جديد — سيُحفظ تلقائياً في القائمة بمجرد الانتهاء من كتابته',
-                                  'New instruction — will be saved automatically once entered'
-                                )}
-                              </span>
-                            </div>
-                          ) : (
-                            matchingSavedNotes.slice(0, 15).map((sug, sIdx) => (
-                              <div
-                                key={sug.id || `${sug.text}-${sIdx}`}
-                                className="px-3 py-2 hover:bg-[#E3F5EE] flex items-center justify-between gap-2 cursor-pointer transition-colors group"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  selectSavedNoteForRow(row.id, sug.text);
-                                }}
-                              >
-                                <span className="font-bold text-xs text-[#074C3A] leading-relaxed flex-1 text-start">
-                                  {sug.text}
-                                </span>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {sug.id && (
-                                    <button
-                                      type="button"
-                                      onMouseDown={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        void handleDeleteSavedNote(sug.id, sug.text);
-                                      }}
-                                      className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                      title={tr('حذف من الإرشادات المحفوظة', 'Remove from saved instructions')}
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            ))
-                          )}
-
-                          {row.text.trim().length >= 2 && !isAlreadySavedNote && (
-                            <div
-                              className="px-3 py-2 bg-emerald-50/70 hover:bg-emerald-100 text-[11px] text-[#074C3A] font-black flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                void persistNoteIfNew(row.text);
-                                setActiveNoteDropdownRowId(null);
-                              }}
-                            >
-                              <span>
-                                + {tr(`حفظ "${row.text.trim()}" الآن في الإرشادات الدائمة`, `Save "${row.text.trim()}" to saved notes now`)}
-                              </span>
-                            </div>
-                          )}
-
-                          <div
-                            className="px-3 py-1.5 bg-slate-50 text-[10px] text-slate-400 font-medium text-center cursor-pointer hover:bg-slate-100"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setActiveNoteDropdownRowId(null);
-                            }}
-                          >
-                            {tr('إغلاق الاقتراحات ✕', 'Close suggestions ✕')}
-                          </div>
-                        </div>
+                  <div className="relative flex-1" data-combobox-root="note">
+                    <input
+                      type="text"
+                      data-note-input="text"
+                      value={row.text}
+                      onFocus={() => {
+                        setActiveNoteDropdownRowId(row.id);
+                        setIsNoteSearchFiltering(false);
+                      }}
+                      onChange={(e) => {
+                        updateNoteRowText(row.id, e.target.value);
+                        setActiveNoteDropdownRowId(row.id);
+                        setIsNoteSearchFiltering(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void persistNoteIfNew(row.text);
+                          setActiveNoteDropdownRowId(null);
+                          setIsNoteSearchFiltering(false);
+                        }
+                      }}
+                      onBlur={(e) => {
+                        const val = e.target.value;
+                        window.setTimeout(() => {
+                          void persistNoteIfNew(val);
+                        }, 120);
+                      }}
+                      placeholder={tr(
+                        'اكتب هنا لتظهر لك اقتراحات الإرشادات في القائمة أو اختر مباشرة...',
+                        'Type here to see saved instruction suggestions or select from list...'
                       )}
-                    </div>
-
-                    {isAlreadySavedNote && (
-                      <span
-                        className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E3F5EE] text-[#0B7B5E] text-[10px] font-black shrink-0"
-                        title={tr('محفوظة في قائمة الإرشادات الدائمة', 'Saved in clinic instructions library')}
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>{tr('محفوظة', 'Saved')}</span>
-                      </span>
-                    )}
+                      className="w-full h-10 ps-3 pe-9 rounded-xl border border-slate-200 bg-white font-bold text-sm text-black placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:ring-1 focus:ring-[#0B7B5E]"
+                    />
 
                     <button
                       type="button"
-                      onClick={() => removeNoteRow(row.id)}
-                      className="w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                      title={tr('حذف هذا السطر', 'Delete this note')}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const isCurrentlyOpen = activeNoteDropdownRowId === row.id;
+                        if (isCurrentlyOpen) {
+                          setActiveNoteDropdownRowId(null);
+                          setIsNoteSearchFiltering(false);
+                        } else {
+                          setActiveNoteDropdownRowId(row.id);
+                          setIsNoteSearchFiltering(false);
+                        }
+                      }}
+                      className="absolute inset-y-0 end-0 px-2.5 flex items-center justify-center text-slate-400 hover:text-[#0B7B5E] cursor-pointer"
+                      title={tr('عرض قائمة الإرشادات المقترحة', 'Show saved instruction suggestions')}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-150 ${
+                          activeNoteDropdownRowId === row.id ? 'rotate-180 text-[#0B7B5E]' : ''
+                        }`}
+                      />
                     </button>
+
+                    {/* قائمة الاقتراحات المنسدلة (Select) أثناء الكتابة أو الضغط على الحقل */}
+                    {activeNoteDropdownRowId === row.id && (
+                      <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 max-h-64 overflow-y-auto divide-y divide-slate-100 animate-in fade-in-50">
+                        <div className="px-3 py-1.5 bg-slate-50/90 flex items-center justify-between text-[10px] font-black text-slate-500 sticky top-0 z-10 border-b border-slate-100">
+                          <span>
+                            {isNoteSearchFiltering && row.text.trim()
+                              ? tr(
+                                  `اقتراحات مطابقة (${matchingSavedNotes.length})`,
+                                  `Matching suggestions (${matchingSavedNotes.length})`
+                                )
+                              : tr(
+                                  `الإرشادات المحفوظة (${matchingSavedNotes.length})`,
+                                  `Saved instructions (${matchingSavedNotes.length})`
+                                )}
+                          </span>
+                          {isNoteSearchFiltering && row.text.trim() && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setIsNoteSearchFiltering(false);
+                              }}
+                              className="text-[#0B7B5E] hover:underline cursor-pointer"
+                            >
+                              {tr('عرض الكل', 'Show all')}
+                            </button>
+                          )}
+                        </div>
+
+                        {matchingSavedNotes.length === 0 ? (
+                          <div className="px-3 py-2.5 text-xs text-slate-500 font-medium flex items-center justify-between gap-2">
+                            <span>
+                              {tr(
+                                'إرشاد جديد — سيُحفظ تلقائياً في القائمة بمجرد الانتهاء من كتابته',
+                                'New instruction — will be saved automatically once entered'
+                              )}
+                            </span>
+                          </div>
+                        ) : (
+                          matchingSavedNotes.slice(0, 20).map((sug, sIdx) => (
+                            <div
+                              key={sug.id || `${sug.text}-${sIdx}`}
+                              className="px-3 py-2 hover:bg-[#E3F5EE] flex items-center justify-between gap-2 cursor-pointer transition-colors group"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                selectSavedNoteForRow(row.id, sug.text);
+                              }}
+                            >
+                              <span className="font-bold text-xs text-[#074C3A] leading-relaxed flex-1 text-start">
+                                {sug.text}
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    void handleDeleteSavedNote(sug.id, sug.text);
+                                  }}
+                                  className="p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                  title={tr('حذف من الإرشادات المحفوظة', 'Remove from saved instructions')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+
+                        {row.text.trim().length >= 2 && !isAlreadySavedNote && (
+                          <div
+                            className="px-3 py-2 bg-emerald-50/70 hover:bg-emerald-100 text-[11px] text-[#074C3A] font-black flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              void persistNoteIfNew(row.text);
+                              setActiveNoteDropdownRowId(null);
+                              setIsNoteSearchFiltering(false);
+                            }}
+                          >
+                            <span>
+                              + {tr(`حفظ "${row.text.trim()}" الآن في الإرشادات الدائمة`, `Save "${row.text.trim()}" to saved notes now`)}
+                            </span>
+                          </div>
+                        )}
+
+                        <div
+                          className="px-3 py-1.5 bg-slate-50 text-[10px] text-slate-400 font-medium text-center cursor-pointer hover:bg-slate-100"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setActiveNoteDropdownRowId(null);
+                            setIsNoteSearchFiltering(false);
+                          }}
+                        >
+                          {tr('إغلاق الاقتراحات ✕', 'Close suggestions ✕')}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
+
+                  {isAlreadySavedNote && (
+                    <span
+                      className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E3F5EE] text-[#0B7B5E] text-[10px] font-black shrink-0"
+                      title={tr('محفوظة في قائمة الإرشادات الدائمة', 'Saved in clinic instructions library')}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{tr('محفوظة', 'Saved')}</span>
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => removeNoteRow(row.id)}
+                    className="w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    title={tr('حذف هذا السطر', 'Delete this note')}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
