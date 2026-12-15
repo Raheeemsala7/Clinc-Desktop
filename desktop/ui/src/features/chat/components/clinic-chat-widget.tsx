@@ -5,7 +5,6 @@ import { useSession } from 'next-auth/react';
 import {
   MessageSquare,
   Send,
-  X,
   Minus,
   Sparkles,
   Stethoscope,
@@ -14,57 +13,70 @@ import {
   Circle,
   Volume2,
   VolumeX,
-  Bell,
+  Clock,
+  CheckCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { io, Socket } from 'socket.io-client';
-import {
-  getChatMessagesAction,
-  sendChatMessageAction,
-  ChatMessageItem,
-} from '../apis/chat.action';
+import type { ChatMessageItem } from '../apis/chat.action';
 import { NafsIcon } from '@/shared/components/nafs-logo';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import {
+  publishClinicChatMessage,
+  subscribeClinicChatMessages,
+  subscribeClinicRealtimeState,
+} from '@/shared/utils/clinic-realtime-bus';
 
-// ─── Web Audio API Notification Sound (خفيف وسلس ونقي بدون ملفات خارجية) ─────────
-function playClinicChime() {
+type UiChatMessage = ChatMessageItem & {
+  _optimistic?: boolean;
+};
+
+interface PendingOptimisticEntry {
+  tempId: string;
+  senderId: string;
+  message: string;
+}
+
+const LAST_SEEN_STORAGE_PREFIX = 'clinic_chat_last_seen_at_';
+
+// ─── Web Audio API Notification Sound (إعادة استخدام AudioContext لسرعة واستقرار أعلى) ───
+function playClinicChime(audioCtxRef: React.MutableRefObject<AudioContext | null>) {
   if (typeof window === 'undefined') return;
   try {
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
+
+    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+      audioCtxRef.current = new AudioContextClass();
+    }
+
+    const ctx = audioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
 
     const now = ctx.currentTime;
 
-    // النغمة الأولى: E5 (659.25 Hz)
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = 'sine';
     osc1.frequency.setValueAtTime(659.25, now);
-    gain1.gain.setValueAtTime(0.12, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    gain1.gain.setValueAtTime(0.11, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc1.connect(gain1);
     gain1.connect(ctx.destination);
     osc1.start(now);
-    osc1.stop(now + 0.15);
+    osc1.stop(now + 0.14);
 
-    // النغمة الثانية: A5 (880 Hz) بفاصل زمني انسيابي
     const osc2 = ctx.createOscillator();
     const gain2 = ctx.createGain();
     osc2.type = 'sine';
     osc2.frequency.setValueAtTime(880, now + 0.08);
-    gain2.gain.setValueAtTime(0.15, now + 0.08);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    gain2.gain.setValueAtTime(0.14, now + 0.08);
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
     osc2.connect(gain2);
     gain2.connect(ctx.destination);
     osc2.start(now + 0.08);
-    osc2.stop(now + 0.35);
-
-    setTimeout(() => {
-      try {
-        ctx.close();
-      } catch {}
-    }, 500);
+    osc2.stop(now + 0.32);
   } catch {
     // ignore audio failure
   }
@@ -72,24 +84,58 @@ function playClinicChime() {
 
 export function ClinicChatWidget() {
   const { isAr, dir, tr } = useAppLocale();
-  const { data: session } = useSession();
-  const currentUserRole = (session?.user as any)?.role || 'DOCTOR';
+  const { data: session, status: sessionStatus } = useSession();
+  const currentUserRole = ((session?.user as any)?.role || 'DOCTOR') as
+    | 'DOCTOR'
+    | 'RECEPTION'
+    | 'RECEPTIONIST'
+    | 'ADMIN';
   const currentUserId = (session?.user as any)?.id || '';
   const currentUserName = session?.user?.name || tr('مستخدم', 'User');
 
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [messages, setMessages] = useState<UiChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
-  const [isSending, setIsSending] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const socketRef = useRef<Socket | null>(null);
-  const lastSeenMsgIdRef = useRef<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
-  // استرجاع تفضيل الصوت
+  const isOpenRef = useRef(isOpen);
+  const soundEnabledRef = useRef(soundEnabled);
+  const currentUserIdRef = useRef(currentUserId);
+  const isConnectedRef = useRef(isConnected);
+  const hasLoadedInitialRef = useRef(false);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const pendingOptimisticRef = useRef<PendingOptimisticEntry[]>([]);
+  const prevOpenStateRef = useRef(false);
+
+  isOpenRef.current = isOpen;
+  soundEnabledRef.current = soundEnabled;
+  currentUserIdRef.current = currentUserId;
+  isConnectedRef.current = isConnected;
+
+  const getLastSeenKey = useCallback(
+    () => `${LAST_SEEN_STORAGE_PREFIX}${currentUserIdRef.current || 'default'}`,
+    []
+  );
+
+  const markChatReadNow = useCallback(
+    (latestTimestamp?: string) => {
+      setUnreadCount(0);
+      if (typeof window === 'undefined') return;
+      try {
+        const ts = latestTimestamp ? Date.parse(latestTimestamp) || Date.now() : Date.now();
+        localStorage.setItem(getLastSeenKey(), String(ts));
+      } catch {}
+    },
+    [getLastSeenKey]
+  );
+
+  // استرجاع تفضيل الصوت وتنظيف AudioContext عند التفكيك
   useEffect(() => {
     try {
       const saved = localStorage.getItem('nafs_chat_sound');
@@ -97,6 +143,12 @@ export function ClinicChatWidget() {
         setSoundEnabled(saved === 'true');
       }
     } catch {}
+
+    return () => {
+      try {
+        audioCtxRef.current?.close();
+      } catch {}
+    };
   }, []);
 
   const toggleSound = () => {
@@ -105,12 +157,12 @@ export function ClinicChatWidget() {
       try {
         localStorage.setItem('nafs_chat_sound', String(next));
       } catch {}
-      if (next) playClinicChime();
+      if (next) playClinicChime(audioCtxRef);
       return next;
     });
   };
 
-  // طلب إذن إشعارات النظام في الويندوز/المتصفح
+  // طلب إذن إشعارات النظام عند فتح الشات
   const requestNotificationPermission = useCallback(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission === 'default') {
@@ -118,6 +170,251 @@ export function ClinicChatWidget() {
       }
     }
   }, []);
+
+  // إشعار وصول رسالة جديدة من الطرف الآخر
+  const notifyForeignMessage = useCallback(
+    (newMsg: ChatMessageItem) => {
+      if (soundEnabledRef.current) {
+        playClinicChime(audioCtxRef);
+      }
+
+      const isHiddenOrClosed =
+        !isOpenRef.current || (typeof document !== 'undefined' && document.hidden);
+      if (
+        isHiddenOrClosed &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const notif = new Notification(
+            tr(
+              `ميدورا · رسالة جديدة من ${newMsg.senderName}`,
+              `Medora · New message from ${newMsg.senderName}`
+            ),
+            {
+              body: newMsg.message,
+              icon: '/app-icon.png',
+            }
+          );
+          notif.onclick = () => {
+            window.focus();
+            setIsOpen(true);
+            markChatReadNow(newMsg.createdAt);
+          };
+        } catch {}
+      }
+
+      if (!isOpenRef.current) {
+        setUnreadCount((c) => c + 1);
+        const preview =
+          newMsg.message.length > 35 ? `${newMsg.message.slice(0, 35)}...` : newMsg.message;
+        toast.info(
+          tr(
+            `رسالة جديدة من ${newMsg.senderName}: "${preview}"`,
+            `New message from ${newMsg.senderName}: "${preview}"`
+          ),
+          {
+            action: {
+              label: tr('عرض المحادثة', 'Open Chat'),
+              onClick: () => {
+                setIsOpen(true);
+                markChatReadNow(newMsg.createdAt);
+              },
+            },
+            duration: 5000,
+          }
+        );
+      } else {
+        markChatReadNow(newMsg.createdAt);
+      }
+    },
+    [markChatReadNow, tr]
+  );
+
+  // دمج رسالة واردة فورية مع الرسائل المتفائلة ومنع التكرار تماماً
+  const ingestIncomingMessage = useCallback(
+    (incoming: ChatMessageItem) => {
+      if (!incoming?.id) return;
+      if (seenMessageIdsRef.current.has(incoming.id)) return;
+      seenMessageIdsRef.current.add(incoming.id);
+
+      const pendingList = pendingOptimisticRef.current;
+      const matchIdx = pendingList.findIndex(
+        (p) => p.senderId === incoming.senderId && p.message === incoming.message
+      );
+      let matchedTempId: string | null = null;
+      if (matchIdx !== -1) {
+        matchedTempId = pendingList[matchIdx].tempId;
+        pendingList.splice(matchIdx, 1);
+      }
+
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === incoming.id)) {
+          return matchedTempId ? prev.filter((m) => m.id !== matchedTempId) : prev;
+        }
+        if (matchedTempId) {
+          let replaced = false;
+          const next = prev.map((m) => {
+            if (m.id === matchedTempId) {
+              replaced = true;
+              return incoming;
+            }
+            return m;
+          });
+          return replaced ? next : [...prev, incoming];
+        }
+        return [...prev, incoming];
+      });
+
+      if (incoming.senderId !== currentUserIdRef.current) {
+        notifyForeignMessage(incoming);
+      } else if (isOpenRef.current) {
+        markChatReadNow(incoming.createdAt);
+      }
+    },
+    [markChatReadNow, notifyForeignMessage]
+  );
+
+  // جلب الرسائل عبر API route السريع
+  const fetchMessages = useCallback(async () => {
+    try {
+      const res = await fetch('/api/chat/messages', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.status || !Array.isArray(data.payload)) return;
+
+      const serverItems: ChatMessageItem[] = data.payload;
+      const isInitialLoad = !hasLoadedInitialRef.current;
+      const newlyArrivedForeign: ChatMessageItem[] = [];
+
+      if (isInitialLoad) {
+        hasLoadedInitialRef.current = true;
+        for (const item of serverItems) {
+          seenMessageIdsRef.current.add(item.id);
+        }
+
+        if (isOpenRef.current) {
+          markChatReadNow(serverItems[serverItems.length - 1]?.createdAt);
+        } else {
+          // حساب الرسائل غير المقروءة فقط مقارنة بآخر مرة فُتح فيها الشات (بدل عد كل السجل التاريخي)
+          let lastSeenAt = 0;
+          try {
+            const raw = localStorage.getItem(getLastSeenKey());
+            if (raw) {
+              lastSeenAt = Number(raw) || 0;
+            } else {
+              const now = Date.now();
+              localStorage.setItem(getLastSeenKey(), String(now));
+              lastSeenAt = now;
+            }
+          } catch {
+            lastSeenAt = Date.now();
+          }
+
+          const initialUnread = serverItems.filter((m) => {
+            if (m.senderId === currentUserIdRef.current) return false;
+            const created = Date.parse(m.createdAt) || 0;
+            return created > lastSeenAt;
+          }).length;
+          if (initialUnread > 0) {
+            setUnreadCount(initialUnread);
+          }
+        }
+      } else {
+        for (const item of serverItems) {
+          if (!seenMessageIdsRef.current.has(item.id)) {
+            seenMessageIdsRef.current.add(item.id);
+            if (item.senderId !== currentUserIdRef.current) {
+              newlyArrivedForeign.push(item);
+            }
+          }
+        }
+      }
+
+      setMessages((prev) => {
+        const pendingStillWaiting = prev.filter(
+          (m) => m._optimistic && !serverItems.some((s) => s.senderId === m.senderId && s.message === m.message)
+        );
+        return [...serverItems, ...pendingStillWaiting];
+      });
+
+      if (newlyArrivedForeign.length > 0) {
+        const latest = newlyArrivedForeign[newlyArrivedForeign.length - 1];
+        if (!isOpenRef.current) {
+          if (soundEnabledRef.current) playClinicChime(audioCtxRef);
+          setUnreadCount((c) => c + newlyArrivedForeign.length);
+        } else {
+          markChatReadNow(latest?.createdAt);
+        }
+      }
+    } catch {
+      // Fallback safely without crashing UI
+    }
+  }, [getLastSeenKey, markChatReadNow]);
+
+  // الاشتراك الموحد في حالة الاتصال اللحظي وبث الرسائل الفوري (بدون Socket مكرر)
+  useEffect(() => {
+    if (sessionStatus === 'loading') return;
+    fetchMessages();
+
+    let prevStatusConnected = false;
+    const unsubState = subscribeClinicRealtimeState((state) => {
+      const nextConnected = state === 'connected';
+      setIsConnected(nextConnected);
+      // عند استعادة الاتصال، نزامن أي رسائل فائتة فوراً
+      if (nextConnected && !prevStatusConnected && hasLoadedInitialRef.current) {
+        fetchMessages();
+      }
+      prevStatusConnected = nextConnected;
+    });
+
+    const unsubMessages = subscribeClinicChatMessages((newMsg) => {
+      ingestIncomingMessage(newMsg);
+    });
+
+    // Polling احتياطي فقط إذا انقطع الـ Socket
+    const pollInterval = setInterval(() => {
+      if (!isConnectedRef.current) {
+        fetchMessages();
+      }
+    }, 8000);
+
+    return () => {
+      clearInterval(pollInterval);
+      unsubState();
+      unsubMessages();
+    };
+  }, [fetchMessages, ingestIncomingMessage, sessionStatus]);
+
+  // تمرير سريع تلقائي للأسفل وتركيز حقل الكتابة عند الفتح أو وصول رسالة
+  useEffect(() => {
+    if (!isOpen) {
+      prevOpenStateRef.current = false;
+      return;
+    }
+
+    const justOpened = !prevOpenStateRef.current;
+    prevOpenStateRef.current = true;
+
+    const rafId = requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: justOpened ? 'auto' : 'smooth',
+      });
+    });
+
+    if (justOpened) {
+      markChatReadNow();
+      requestNotificationPermission();
+      fetchMessages();
+      setTimeout(() => inputRef.current?.focus(), 40);
+    }
+
+    return () => cancelAnimationFrame(rafId);
+  }, [messages.length, isOpen, markChatReadNow, requestNotificationPermission, fetchMessages]);
 
   // قوالب الرسائل السريعة
   const doctorQuickTemplates = isAr
@@ -155,175 +452,87 @@ export function ClinicChatWidget() {
   const quickTemplates =
     currentUserRole === 'DOCTOR' ? doctorQuickTemplates : receptionQuickTemplates;
 
-  // جلب الرسائل من الـ API
-  const fetchMessages = useCallback(async () => {
-    try {
-      const res = await getChatMessagesAction();
-      if (res.status && res.payload) {
-        const newItems = res.payload;
-        setMessages((prev) => {
-          // حساب الرسائل غير المقروءة عند وصولها عبر polling
-          if (newItems.length > prev.length) {
-            const added = newItems.slice(prev.length);
-            const foreignNew = added.filter((m) => m.senderId !== currentUserId);
-            if (foreignNew.length > 0 && !isOpen) {
-              setUnreadCount((c) => c + foreignNew.length);
-              if (soundEnabled) playClinicChime();
-            }
-          }
-          return newItems;
-        });
-      }
-    } catch {}
-  }, [currentUserId, isOpen, soundEnabled]);
-
-  // التمرير التلقائي لأسفل المحادثة
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  useEffect(() => {
-    if (isOpen) {
-      scrollToBottom();
-      setUnreadCount(0);
-      requestNotificationPermission();
-    }
-  }, [messages, isOpen, requestNotificationPermission]);
-
-  // الاتصال بـ Socket.IO للرسائل الفورية مع Polling احتياطي
-  useEffect(() => {
-    fetchMessages();
-
-    // 1. Polling fallback كل 4 ثوانٍ
-    const pollInterval = setInterval(() => {
-      fetchMessages();
-    }, 4000);
-
-    // 2. محاولة الاتصال بـ Socket.io عبر Ticket مع حماية تفريغ الذاكرة
-    let active = true;
-    let socket: Socket | null = null;
-    const connectSocket = async () => {
-      try {
-        const ticketRes = await fetch('/api/realtime/ticket', { method: 'POST' });
-        if (!active) return;
-        const ticketData = await ticketRes.json();
-        const ticket = ticketData.payload?.ticket;
-
-        if (!active) return;
-        const host = typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1';
-        const socketUrl = ticketData.socketUrl || `http://${host}:4000`;
-
-        socket = io(socketUrl, {
-          auth: { ticket },
-          transports: ['websocket', 'polling'],
-          reconnection: true,
-          reconnectionAttempts: 10,
-          reconnectionDelay: 2000,
-        });
-
-        if (!active) {
-          socket.disconnect();
-          return;
-        }
-
-        socket.on('connect', () => {
-          setIsConnected(true);
-        });
-
-        socket.on('disconnect', () => {
-          setIsConnected(false);
-        });
-
-        socket.on('chat:message', (newMsg: ChatMessageItem) => {
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg];
-          });
-
-          // تنبيه إذا كانت الرسالة من الطرف الآخر
-          if (newMsg.senderId !== currentUserId) {
-            // تشغيل الصوت التنبيهي إن كان مفعل
-            if (soundEnabled) {
-              playClinicChime();
-            }
-
-            // إشعار سطح المكتب إن كانت النافذة مصغرة
-            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-              try {
-                const notif = new Notification(
-                  tr(`ميدورا · رسالة جديدة من ${newMsg.senderName}`, `Medora · New message from ${newMsg.senderName}`),
-                  {
-                    body: newMsg.message,
-                    icon: '/app-icon.png',
-                  }
-                );
-                notif.onclick = () => {
-                  window.focus();
-                  setIsOpen(true);
-                };
-              } catch {}
-            }
-
-            // زيادة عداد غير المقروء وتوست تفاعلي إذا كانت النافذة مغلقة
-            if (!isOpen) {
-              setUnreadCount((c) => c + 1);
-              toast.info(
-                tr(
-                  `رسالة جديدة من ${newMsg.senderName}: "${newMsg.message.slice(0, 35)}..."`,
-                  `New message from ${newMsg.senderName}: "${newMsg.message.slice(0, 35)}..."`
-                ),
-                {
-                  action: {
-                    label: tr('عرض المحادثة', 'Open Chat'),
-                    onClick: () => setIsOpen(true),
-                  },
-                  duration: 5000,
-                }
-              );
-            }
-          }
-        });
-
-        socketRef.current = socket;
-      } catch {
-        // Fallback to polling only
-      }
-    };
-
-    connectSocket();
-
-    return () => {
-      active = false;
-      clearInterval(pollInterval);
-      if (socket) {
-        socket.disconnect();
-      }
-    };
-  }, [fetchMessages, isOpen, currentUserId, soundEnabled]);
-
-  // إرسال رسالة
+  // إرسال متفائل فوري (0ms) بدون حظر إرسال رسائل متتالية
   const handleSend = async (textToSend?: string) => {
-    const text = (textToSend || inputValue).trim();
-    if (!text || isSending) return;
+    const isTemplate = typeof textToSend === 'string';
+    const text = (isTemplate ? textToSend : inputValue).trim();
+    if (!text) return;
 
-    setIsSending(true);
-    setInputValue('');
+    if (!isTemplate) {
+      setInputValue('');
+    }
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const normalizedRole: ChatMessageItem['senderRole'] =
+      currentUserRole === 'ADMIN'
+        ? 'ADMIN'
+        : currentUserRole === 'DOCTOR'
+          ? 'DOCTOR'
+          : 'RECEPTION';
+
+    const optimisticMsg: UiChatMessage = {
+      id: tempId,
+      senderId: currentUserId,
+      senderName: currentUserName,
+      senderRole: normalizedRole,
+      message: text,
+      isRead: true,
+      createdAt: new Date().toISOString(),
+      _optimistic: true,
+    };
+
+    pendingOptimisticRef.current.push({
+      tempId,
+      senderId: currentUserId,
+      message: text,
+    });
+
+    setMessages((prev) => [...prev, optimisticMsg]);
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    });
 
     try {
-      const res = await sendChatMessageAction(text);
-      if (res.status && res.payload) {
+      const res = await fetch('/api/chat/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.status && data?.payload) {
+        const saved: ChatMessageItem = data.payload;
+        seenMessageIdsRef.current.add(saved.id);
+        pendingOptimisticRef.current = pendingOptimisticRef.current.filter(
+          (p) => p.tempId !== tempId
+        );
+
         setMessages((prev) => {
-          if (prev.some((m) => m.id === res.payload!.id)) return prev;
-          return [...prev, res.payload!];
+          const alreadyHasSaved = prev.some((m) => m.id === saved.id);
+          if (alreadyHasSaved) {
+            return prev.filter((m) => m.id !== tempId);
+          }
+          return prev.map((m) => (m.id === tempId ? saved : m));
         });
-        scrollToBottom();
+
+        publishClinicChatMessage(saved, true);
+        markChatReadNow(saved.createdAt);
       } else {
-        toast.error(res.message || 'فشل إرسال الرسالة');
+        throw new Error(data?.message || tr('فشل إرسال الرسالة', 'Failed to send message'));
       }
-    } catch {
-      toast.error('تعذر إرسال الرسالة، يرجى التحقق من الاتصال');
-    } finally {
-      setIsSending(false);
+    } catch (err: any) {
+      pendingOptimisticRef.current = pendingOptimisticRef.current.filter((p) => p.tempId !== tempId);
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      if (!isTemplate) {
+        setInputValue((curr) => (curr ? curr : text));
+      }
+      toast.error(
+        err?.message ||
+          tr(
+            'تعذر إرسال الرسالة، يرجى التحقق من الاتصال',
+            'Unable to send message, please check connection'
+          )
+      );
     }
   };
 
@@ -357,18 +566,26 @@ export function ClinicChatWidget() {
                     {tr('محادثة العيادة الفورية', 'Live Clinic Chat')}
                   </h3>
                   <span className="flex items-center gap-1 text-[10px] font-bold text-[#45DBA5] bg-[#074C3A]/70 px-1.5 py-0.5 rounded-full border border-[#45DBA5]/30">
-                    <Circle className="w-1.5 h-1.5 fill-[#45DBA5] animate-pulse" />
+                    <Circle
+                      className={`w-1.5 h-1.5 ${
+                        isConnected
+                          ? 'fill-[#45DBA5] text-[#45DBA5] animate-pulse'
+                          : 'fill-amber-300 text-amber-300'
+                      }`}
+                    />
                     <span>{isConnected ? tr('متصل فورياً', 'Live') : tr('تزامن نشط', 'Synced')}</span>
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-100 font-medium">
-                  {tr('تواصل مباشر بين الطبيب ومكتب الاستقبال', 'Direct doctor & reception desk communication')}
+                  {tr(
+                    'تواصل مباشر بين الطبيب ومكتب الاستقبال',
+                    'Direct doctor & reception desk communication'
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1">
-              {/* زر تفعيل/كتم الصوت */}
               <button
                 type="button"
                 onClick={toggleSound}
@@ -386,7 +603,6 @@ export function ClinicChatWidget() {
                 {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
 
-              {/* زر تصغير النافذة */}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
@@ -450,30 +666,47 @@ export function ClinicChatWidget() {
                       {isDoctor ? (
                         <span className="flex items-center gap-0.5 text-[#0B7B5E]">
                           <Stethoscope className="w-3 h-3" />
-                          <span>{msg.senderName} ({tr('طبيب', 'Doctor')})</span>
+                          <span>
+                            {msg.senderName} ({tr('طبيب', 'Doctor')})
+                          </span>
                         </span>
                       ) : isAdmin ? (
                         <span className="flex items-center gap-0.5 text-[#074C3A]">
                           <Shield className="w-3 h-3" />
-                          <span>{msg.senderName} ({tr('إدارة', 'Admin')})</span>
+                          <span>
+                            {msg.senderName} ({tr('إدارة', 'Admin')})
+                          </span>
                         </span>
                       ) : (
                         <span className="flex items-center gap-0.5 text-[#0B7490]">
                           <KeyRound className="w-3 h-3" />
-                          <span>{msg.senderName} ({tr('استقبال', 'Reception')})</span>
+                          <span>
+                            {msg.senderName} ({tr('استقبال', 'Reception')})
+                          </span>
                         </span>
                       )}
                       <span>·</span>
-                      <span className="font-mono text-[#8D9D97]">{formatMessageTime(msg.createdAt)}</span>
+                      <span className="font-mono text-[#8D9D97]">
+                        {formatMessageTime(msg.createdAt)}
+                      </span>
+                      {isMe && (
+                        msg._optimistic ? (
+                          <Clock className="w-2.5 h-2.5 text-slate-400" />
+                        ) : (
+                          <CheckCheck className="w-3 h-3 text-[#0B7B5E]" />
+                        )
+                      )}
                     </div>
 
                     <div
-                      className={`max-w-[85%] p-3 rounded-2xl text-xs font-bold leading-relaxed shadow-2xs ${
+                      className={`max-w-[85%] p-3 rounded-2xl text-xs font-bold leading-relaxed shadow-2xs transition-opacity ${
+                        msg._optimistic ? 'opacity-80' : 'opacity-100'
+                      } ${
                         isMe
                           ? 'bg-[#0B7B5E] text-white rounded-es-xs'
                           : isDoctor
-                          ? 'bg-[#E3F5EE] text-[#0B241D] border border-[#D0E5DC] rounded-ee-xs'
-                          : 'bg-white text-[#0B241D] border border-[#D0E5DC] rounded-ee-xs'
+                            ? 'bg-[#E3F5EE] text-[#0B241D] border border-[#D0E5DC] rounded-ee-xs'
+                            : 'bg-white text-[#0B241D] border border-[#D0E5DC] rounded-ee-xs'
                       }`}
                     >
                       {msg.message}
@@ -488,6 +721,7 @@ export function ClinicChatWidget() {
           {/* 4. حقل كتابة الرسالة */}
           <div className="p-3 bg-white border-t border-[#D0E5DC] flex items-center gap-2">
             <input
+              ref={inputRef}
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -497,13 +731,16 @@ export function ClinicChatWidget() {
                   handleSend();
                 }
               }}
-              placeholder={tr('اكتب رسالة للاستقبال أو الطبيب...', 'Write a message to reception or doctor...')}
+              placeholder={tr(
+                'اكتب رسالة للاستقبال أو الطبيب...',
+                'Write a message to reception or doctor...'
+              )}
               className="flex-1 h-10 px-3.5 rounded-2xl border border-[#D0E5DC] bg-[#F8FBF9] text-xs font-bold text-[#0B241D] placeholder:text-[#8D9D97] focus:outline-none focus:border-[#0B7B5E] focus:bg-white transition-all"
             />
             <button
               type="button"
               onClick={() => handleSend()}
-              disabled={!inputValue.trim() || isSending}
+              disabled={!inputValue.trim()}
               className="w-10 h-10 rounded-2xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white flex items-center justify-center transition-all shadow-xs cursor-pointer disabled:opacity-40"
               title={tr('إرسال', 'Send')}
             >
@@ -512,12 +749,12 @@ export function ClinicChatWidget() {
           </div>
         </div>
       ) : (
-        /* زر الشات العائم المصغر مع عداد الرسائل والإشعار والصوت */
+        /* زر الشات العائم المصغر */
         <button
           type="button"
           onClick={() => {
             setIsOpen(true);
-            setUnreadCount(0);
+            markChatReadNow();
           }}
           className="group relative flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#0B7B5E] hover:bg-[#09634C] text-white shadow-xl hover:shadow-2xl transition-all cursor-pointer border border-emerald-400/30 active:scale-95"
         >
@@ -532,7 +769,11 @@ export function ClinicChatWidget() {
           <span className="font-heading font-black text-xs">
             {tr('محادثة العيادة', 'Clinic Chat')} {unreadCount > 0 ? `(${unreadCount})` : ''}
           </span>
-          <span className="w-2 h-2 rounded-full bg-[#45DBA5] animate-pulse" />
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isConnected ? 'bg-[#45DBA5] animate-pulse' : 'bg-amber-300'
+            }`}
+          />
         </button>
       )}
     </div>

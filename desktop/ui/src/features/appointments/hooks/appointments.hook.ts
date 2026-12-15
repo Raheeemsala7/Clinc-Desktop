@@ -426,6 +426,7 @@ export function useDoctorStatusQuery(doctorId?: string) {
         },
         staleTime: 2_000,
         refetchInterval: 5_000,
+        refetchIntervalInBackground: true,
         refetchOnWindowFocus: true,
     });
 }

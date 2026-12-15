@@ -115,16 +115,20 @@ export class QueueService {
   static async getDoctorStatus(doctorId?: string) {
     let targetDoctorId = doctorId;
     if (!targetDoctorId) {
-      const activeDoctor = await User.findOne({
+      const activeDoctors = await User.find({
         $or: [
           { role: 'DOCTOR' },
           { role: 'ADMIN', name: { $regex: /(د\.|دكتور|doctor|dr\.|إسلام|eslam)/i } },
         ],
         isActive: true,
         deletedAt: null,
-      });
-      if (activeDoctor) {
-        targetDoctorId = activeDoctor.id;
+      }).select('_id');
+      const doctorIds = activeDoctors.map((doc) => doc.id);
+      if (doctorIds.length > 0) {
+        const latestStatus = await DoctorStatus.findOne({ _id: { $in: doctorIds } }).sort({
+          updatedAt: -1,
+        });
+        targetDoctorId = latestStatus ? latestStatus.id : doctorIds[0];
       }
     }
 

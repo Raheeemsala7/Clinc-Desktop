@@ -19,17 +19,25 @@ export function updateDoctorStatusCache(
   queryClient: QueryClient,
   payload: DoctorStatusCachePayload
 ) {
-  queryClient.setQueriesData({ queryKey: ['doctor-status'] }, (old: any) => {
-    if (old?.doctorId && payload.doctorId && old.doctorId !== payload.doctorId) {
-      return old;
+  const queries = queryClient.getQueryCache().findAll({ queryKey: ['doctor-status'] });
+  for (const query of queries) {
+    const pinnedDoctorId = query.queryKey[1] as string | undefined;
+    if (
+      pinnedDoctorId &&
+      pinnedDoctorId !== 'current' &&
+      payload.doctorId &&
+      pinnedDoctorId !== payload.doctorId
+    ) {
+      continue;
     }
-    return {
+
+    queryClient.setQueryData(query.queryKey, (old: any) => ({
       ...(old || {}),
       doctorId: payload.doctorId || old?.doctorId || '',
       status: payload.status,
       updatedAt: payload.updatedAt || new Date().toISOString(),
-    };
-  });
+    }));
+  }
 }
 
 /**

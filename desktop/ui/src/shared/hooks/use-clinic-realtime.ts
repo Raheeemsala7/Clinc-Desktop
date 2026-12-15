@@ -12,6 +12,10 @@ import {
   subscribeDoctorStatusChange,
   updateDoctorStatusCache,
 } from '@/shared/utils/doctor-status-sync';
+import {
+  publishClinicChatMessage,
+  publishClinicRealtimeState,
+} from '@/shared/utils/clinic-realtime-bus';
 
 export type RealtimeStatus = 'connected' | 'connecting' | 'disconnected';
 
@@ -24,6 +28,13 @@ export function useClinicRealtime() {
   useEffect(() => {
     let active = true;
 
+    const updateStatus = (next: RealtimeStatus) => {
+      if (!active) return;
+      setStatus(next);
+      publishClinicRealtimeState(next);
+    };
+    publishClinicRealtimeState('connecting');
+
     const unsubscribeDoctorSync = subscribeDoctorStatusChange((payload) => {
       updateDoctorStatusCache(queryClient, payload);
     });
@@ -33,7 +44,7 @@ export function useClinicRealtime() {
         // 1. Fetch one-time authentication ticket
         const ticketRes = await fetch('/api/realtime/ticket', { method: 'POST' });
         if (!ticketRes.ok) {
-          setStatus('disconnected');
+          updateStatus('disconnected');
           return;
         }
 
@@ -42,10 +53,18 @@ export function useClinicRealtime() {
 
         if (!active) return;
 
+        const rawSocketUrl = ticketData.socketUrl || process.env.NEXT_PUBLIC_SOCKET_URL || '';
+        const isLocalhostSocket = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(rawSocketUrl);
+        const browserHost = typeof window !== 'undefined' ? window.location.hostname : '';
+        const isRemoteBrowser =
+          browserHost && browserHost !== '127.0.0.1' && browserHost !== 'localhost';
         const socketUrl =
-          ticketData.socketUrl ||
-          process.env.NEXT_PUBLIC_SOCKET_URL ||
-          (typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:4000` : 'http://127.0.0.1:4000');
+          isLocalhostSocket && isRemoteBrowser
+            ? `${window.location.protocol}//${browserHost}:4000`
+            : rawSocketUrl ||
+              (typeof window !== 'undefined'
+                ? `${window.location.protocol}//${window.location.hostname}:4000`
+                : 'http://127.0.0.1:4000');
 
         const socket = io(socketUrl, {
           auth: { ticket },
@@ -80,17 +99,17 @@ export function useClinicRealtime() {
 
         socket.on('connect', () => {
           if (active) {
-            setStatus('connected');
+            updateStatus('connected');
             handleRefresh();
           }
         });
 
         socket.on('disconnect', () => {
-          if (active) setStatus('connecting');
+          updateStatus('connecting');
         });
 
         socket.on('connect_error', () => {
-          if (active) setStatus('disconnected');
+          updateStatus('disconnected');
         });
 
         socket.on('queue:updated', handleRefresh);
@@ -176,8 +195,14 @@ export function useClinicRealtime() {
           queryClient.invalidateQueries({ queryKey: ['pricing'] });
           router.refresh();
         });
+
+        socket.on('chat:message', (newMsg: any) => {
+          if (newMsg?.id) {
+            publishClinicChatMessage(newMsg);
+          }
+        });
       } catch (err) {
-        if (active) setStatus('disconnected');
+        updateStatus('disconnected');
       }
     }
 
