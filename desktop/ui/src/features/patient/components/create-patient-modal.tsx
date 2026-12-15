@@ -56,13 +56,13 @@ export function CreatePatientModal({ isOpen, onClose, onSuccess }: CreatePatient
     e.preventDefault();
     setFormError(null);
 
-    // التحقق من الاسم الرباعي
-    const parts = fullName.trim().split(/\s+/);
-    if (parts.length < 4) {
+    // التحقق من الاسم الثلاثي على الأقل
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 3) {
       setFormError(
         tr(
-          'يجب إدخال اسم المريض رباعياً على الأقل (أربعة أسماء).',
-          'Please enter the patient full name (at least 4 parts).'
+          'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة أسماء).',
+          'Please enter the patient full name (at least 3 parts).'
         )
       );
       return;
@@ -160,15 +160,15 @@ export function CreatePatientModal({ isOpen, onClose, onSuccess }: CreatePatient
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold text-slate-700">
-          {/* الاسم رباعياً */}
+          {/* الاسم ثلاثياً على الأقل */}
           <div>
-            <label className="block mb-1.5 text-slate-700">{tr('الاسم بالكامل (رباعي) *', 'Full Name (4 parts) *')}</label>
+            <label className="block mb-1.5 text-slate-700">{tr('الاسم بالكامل (ثلاثي على الأقل) *', 'Full Name (at least 3 parts) *')}</label>
             <input
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder={tr('مثال: محمد علاء الدين محمود أحمد', 'e.g. Mohamed Alaa El-Din Mahmoud Ahmed')}
+              placeholder={tr('مثال: محمد علاء الدين محمود', 'e.g. Mohamed Alaa El-Din')}
               className="w-full h-10 px-3.5 rounded-xl border border-slate-200 text-xs text-[#074C3A] font-bold focus:outline-none focus:border-[#0B7B5E] focus:ring-3 focus:ring-[#0B7B5E]/15 transition-all placeholder:text-slate-400 placeholder:font-normal"
             />
           </div>

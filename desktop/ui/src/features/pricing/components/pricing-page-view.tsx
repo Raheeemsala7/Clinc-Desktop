@@ -15,7 +15,9 @@ import {
   ServicePriceItem,
   DEFAULT_SERVICE_PRICES,
   getStoredPricing,
-  saveStoredPricing,
+  savePricingToServer,
+  syncPricingFromServer,
+  subscribePricingUpdates,
 } from '../pricing-storage';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 
@@ -35,6 +37,17 @@ export function PricingPageView() {
 
   useEffect(() => {
     setServices(getStoredPricing());
+    let active = true;
+    syncPricingFromServer().then((serverItems) => {
+      if (active) setServices(serverItems);
+    });
+    const unsubscribe = subscribePricingUpdates((updatedItems) => {
+      if (active) setServices(updatedItems);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const handlePriceChange = (id: string, newPrice: number) => {
@@ -55,13 +68,13 @@ export function PricingPageView() {
     setIsSaved(false);
   };
 
-  const handleSave = () => {
-    const success = saveStoredPricing(services);
+  const handleSave = async () => {
+    const success = await savePricingToServer(services);
     if (success) {
       toast.success(
         tr(
-          'تم حفظ تسعيرات الخدمات بنجاح! سيتم تطبيقها تلقائياً عند إنشاء أي حجز جديد.',
-          'Service pricing saved successfully! It will apply automatically to new bookings.'
+          'تم حفظ تسعيرات الخدمات بنجاح ومزامنتها لحظياً مع الطبيب والاستقبال!',
+          'Service pricing saved and synced live with Doctor & Reception!'
         )
       );
       setIsSaved(true);
@@ -71,7 +84,7 @@ export function PricingPageView() {
     }
   };
 
-  const handleResetDefaults = () => {
+  const handleResetDefaults = async () => {
     if (
       confirm(
         tr(
@@ -81,8 +94,8 @@ export function PricingPageView() {
       )
     ) {
       setServices(DEFAULT_SERVICE_PRICES);
-      saveStoredPricing(DEFAULT_SERVICE_PRICES);
-      toast.success(tr('تمت استعادة الأسعار الافتراضية بنجاح', 'Default prices restored successfully'));
+      await savePricingToServer(DEFAULT_SERVICE_PRICES);
+      toast.success(tr('تمت استعادة الأسعار الافتراضية ومزامنتها بنجاح', 'Default prices restored and synced successfully'));
       setIsSaved(true);
     }
   };

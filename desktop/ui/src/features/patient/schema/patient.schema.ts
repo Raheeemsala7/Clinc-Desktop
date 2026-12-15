@@ -7,8 +7,8 @@ export const quickPatientSchema = (t?: any) =>
             .trim()
             .min(1, 'اسم المريض مطلوب')
             .refine(
-              (val) => val.trim().split(/\s+/).filter(Boolean).length >= 4,
-              'يجب إدخال اسم المريض رباعياً على الأقل (أربعة مقاطع)'
+              (val) => val.trim().split(/\s+/).filter(Boolean).length >= 3,
+              'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)'
             ),
           phone: z
             .string()

@@ -1,6 +1,6 @@
 import { Patient, Visit, Prescription, Appointment, User } from '../models';
 import { RealtimeService } from '../realtime/socket.server';
-import { normalizeArabic, validateFourPartName } from '../utils/arabic';
+import { normalizeArabic, validateThreePartName } from '../utils/arabic';
 import { parsePagination, buildPaginatedResult } from '../utils/pagination';
 import { NotFoundError, ForbiddenError, BadRequestError, ValidationError } from '../utils/errors';
 import { logAudit } from '../utils/audit';
@@ -41,10 +41,10 @@ export class PatientsService {
       throw new ValidationError('Validation failed', errors);
     }
 
-    const nameValidation = validateFourPartName(fullName);
+    const nameValidation = validateThreePartName(fullName);
     if (!nameValidation.isValid) {
       throw new ValidationError('Validation failed', [
-        { path: 'fullName', message: 'يجب إدخال اسم المريض رباعياً على الأقل (أربعة مقاطع)' },
+        { path: 'fullName', message: 'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)' },
       ]);
     }
 
@@ -56,29 +56,20 @@ export class PatientsService {
       }
     }
 
-    let fileNumber = customFileNo ? String(customFileNo).trim() : '';
+    let fileNumber = customFileNo ? String(customFileNo).trim().toUpperCase() : '';
     if (!fileNumber) {
       const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-      const digits = '23456789';
-      const allChars = letters + digits;
       const genCode = () => {
-        const chars = [
-          letters[Math.floor(Math.random() * letters.length)],
-          digits[Math.floor(Math.random() * digits.length)],
-          allChars[Math.floor(Math.random() * allChars.length)],
-          allChars[Math.floor(Math.random() * allChars.length)],
-          allChars[Math.floor(Math.random() * allChars.length)],
-        ];
-        for (let i = chars.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [chars[i], chars[j]] = [chars[j], chars[i]];
+        let code = '';
+        for (let i = 0; i < 4; i++) {
+          code += letters[Math.floor(Math.random() * letters.length)];
         }
-        return chars.join('');
+        return code;
       };
 
       let candidate = genCode();
       let attempts = 0;
-      while (attempts < 15 && (await Patient.exists({ fileNumber: candidate }))) {
+      while (attempts < 30 && (await Patient.exists({ fileNumber: candidate }))) {
         candidate = genCode();
         attempts++;
       }
@@ -249,10 +240,10 @@ export class PatientsService {
     const before = patient.toJSON();
 
     if (dto.fullName !== undefined) {
-      const nameValidation = validateFourPartName(dto.fullName);
+      const nameValidation = validateThreePartName(dto.fullName);
       if (!nameValidation.isValid) {
         throw new ValidationError('Validation failed', [
-          { path: 'fullName', message: 'يجب إدخال اسم المريض رباعياً على الأقل (أربعة مقاطع)' },
+          { path: 'fullName', message: 'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)' },
         ]);
       }
       patient.fullName = nameValidation.normalized;

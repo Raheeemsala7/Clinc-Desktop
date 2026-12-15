@@ -154,18 +154,18 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
     return (
         <div>
             <div className="space-y-3">
-                {/* 1. اسم المريض رباعياً عبر Controller */}
+                {/* 1. اسم المريض ثلاثياً على الأقل عبر Controller */}
                 <Controller
                     name="fullName"
                     control={quickControl}
                     render={({ field }) => (
                         <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {tr('اسم المريض رباعياً', 'Patient Full Name (4 parts)')} <span className="text-rose-500">*</span>
+                                {tr('اسم المريض (ثلاثي على الأقل)', 'Patient Full Name (at least 3 parts)')} <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 type="text"
-                                placeholder={tr('مثال: أحمد محمد علي حسن', 'e.g. Ahmed Mohamed Ali Hassan')}
+                                placeholder={tr('مثال: أحمد محمد علي', 'e.g. Ahmed Mohamed Ali')}
                                 className={cn(
                                     'w-full h-10 px-3.5 rounded-xl border bg-white text-xs placeholder:text-slate-400 focus:outline-none transition-all',
                                     quickErrors.fullName
@@ -181,7 +181,7 @@ export function CreatePatientForm({ setIsQuickAddOpen }: { setIsQuickAddOpen: (v
                                 </p>
                             ) : (
                                 <p className="text-[10px] text-slate-400 mt-1">
-                                    {tr('يجب إدخال أربعة مقاطع للاسم على الأقل', 'Must enter at least 4 name parts')}
+                                    {tr('يجب إدخال ثلاثة مقاطع للاسم على الأقل', 'Must enter at least 3 name parts')}
                                 </p>
                             )}
                         </div>

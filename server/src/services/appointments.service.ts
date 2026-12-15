@@ -4,6 +4,7 @@ import { getTodayClinicDate } from '../utils/clinic-date';
 import { parsePagination, buildPaginatedResult } from '../utils/pagination';
 import { NotFoundError, ConflictError, BadRequestError, ValidationError } from '../utils/errors';
 import { logAudit } from '../utils/audit';
+import { validateThreePartName } from '../utils/arabic';
 import { DoctorScheduleService } from './doctor-schedule.service';
 
 const TRANSITIONS: Record<string, string[]> = {
@@ -109,6 +110,13 @@ export class AppointmentsService {
 
     const patient = await Patient.findOne({ _id: patientId, deletedAt: null });
     if (!patient) throw new NotFoundError('Patient not found');
+
+    const patientNameCheck = validateThreePartName(patient.fullName);
+    if (!patientNameCheck.isValid) {
+      throw new ValidationError('Validation failed', [
+        { path: 'patientName', message: 'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)' },
+      ]);
+    }
 
     if (source === 'SCHEDULED') {
       if (!scheduledAt && !startTime) {
@@ -1335,10 +1343,23 @@ export class AppointmentsService {
       }
     }
 
+    if (
+      dto.isExempt === undefined &&
+      appt.isExempt &&
+      dto.totalAmount !== undefined &&
+      Number(dto.totalAmount) > 0
+    ) {
+      appt.isExempt = false;
+      appt.exemptionReason = null as any;
+    }
+
     if (!appt.isExempt && dto.totalAmount !== undefined) {
       appt.totalAmount = Math.max(0, Number(dto.totalAmount));
+      appt.originalFee = appt.totalAmount + Math.max(0, Number(appt.discount || 0));
       if (dto.paidAmount !== undefined) {
         appt.paidAmount = Math.min(appt.totalAmount, Math.max(0, Number(dto.paidAmount)));
+      } else {
+        appt.paidAmount = Math.min(appt.totalAmount, Math.max(0, Number(appt.paidAmount || 0)));
       }
       appt.remainingAmount = Math.max(0, appt.totalAmount - appt.paidAmount);
       appt.paymentStatus =
@@ -1350,18 +1371,44 @@ export class AppointmentsService {
 
       if (dto.paidAmount !== undefined) {
         const { Payment } = await import('../models');
+        const recordedPayments = await Payment.find({
+          appointmentId: appt.id,
+          status: 'RECORDED',
+        }).sort({ createdAt: -1 });
+
         if (appt.paidAmount === 0) {
-          await Payment.updateMany(
-            { appointmentId: appt.id, status: 'RECORDED' },
-            { status: 'VOIDED', voidReason: 'تعديل الرسوم المدفوعة إلى صفر' }
-          );
-        } else {
-          const existingPay = await Payment.findOne({ appointmentId: appt.id, status: 'RECORDED' });
-          if (existingPay) {
-            existingPay.amount = appt.paidAmount;
-            existingPay.paymentType = appt.remainingAmount === 0 ? 'FULL' : 'DEPOSIT';
-            await existingPay.save();
+          if (recordedPayments.length > 0) {
+            await Payment.updateMany(
+              { appointmentId: appt.id, status: 'RECORDED' },
+              { status: 'VOIDED', voidReason: 'تعديل الرسوم المدفوعة إلى صفر' }
+            );
           }
+        } else if (recordedPayments.length > 0) {
+          const [primaryPay, ...extraPays] = recordedPayments;
+          primaryPay.amount = appt.paidAmount;
+          primaryPay.paymentType = appt.remainingAmount === 0 ? 'FULL' : 'DEPOSIT';
+          await primaryPay.save();
+          if (extraPays.length > 0) {
+            await Payment.updateMany(
+              { _id: { $in: extraPays.map((p) => p._id) } },
+              { status: 'VOIDED', voidReason: 'دمج المدفوعات بعد تعديل الحجز' }
+            );
+          }
+        } else {
+          await Payment.create({
+            appointmentId: appt.id,
+            patientId: appt.patientId,
+            amount: appt.paidAmount,
+            method: 'CASH',
+            kind: appt.type === 'CONSULTATION' ? 'EXAMINATION' : appt.type,
+            paymentType: appt.remainingAmount === 0 ? 'FULL' : 'DEPOSIT',
+            notes:
+              appt.remainingAmount === 0
+                ? 'سداد كامل بعد تعديل الحجز'
+                : `عربون حجز معدل - متبقي ${appt.remainingAmount} ج.م`,
+            receivedById: actor.id,
+            status: 'RECORDED',
+          });
         }
       }
     }

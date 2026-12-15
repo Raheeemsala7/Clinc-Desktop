@@ -238,7 +238,19 @@ export class RealtimeService {
       ...payload,
       timestamp: new Date().toISOString(),
     });
+    this.io.to('clinic:global').emit('revenue:updated', {
+      ...payload,
+      timestamp: new Date().toISOString(),
+    });
     this.emitQueueUpdate({ appointmentId: payload.appointmentId });
+  }
+
+  static emitPricingUpdated(items: any[]) {
+    if (!this.io) return;
+    this.io.to('clinic:global').emit('pricing:updated', {
+      items,
+      timestamp: new Date().toISOString(),
+    });
   }
 }
 

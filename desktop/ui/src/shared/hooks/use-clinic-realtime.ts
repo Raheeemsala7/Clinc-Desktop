@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { toast } from 'sonner';
+import { saveStoredPricing } from '@/features/pricing/pricing-storage';
 
 export type RealtimeStatus = 'connected' | 'connecting' | 'disconnected';
 
@@ -56,11 +57,14 @@ export function useClinicRealtime() {
         const handleRefresh = (payload?: any) => {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: payload }));
+            window.dispatchEvent(new CustomEvent('clinic:revenue-updated', { detail: payload }));
           }
           queryClient.invalidateQueries({ queryKey: ['queue'] });
           queryClient.invalidateQueries({ queryKey: ['appointments'] });
           queryClient.invalidateQueries({ queryKey: ['doctors'] });
           queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
+          queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
+          queryClient.invalidateQueries({ queryKey: ['payments'] });
           router.refresh();
         };
 
@@ -129,10 +133,25 @@ export function useClinicRealtime() {
 
         socket.on('examination:completed', handleRefresh);
 
-        socket.on('payment:recorded', () => {
+        socket.on('payment:recorded', (payload: any) => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('clinic:revenue-updated', { detail: payload }));
+            window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: payload }));
+          }
           queryClient.invalidateQueries({ queryKey: ['queue'] });
           queryClient.invalidateQueries({ queryKey: ['payments'] });
           queryClient.invalidateQueries({ queryKey: ['appointments'] });
+          queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
+          router.refresh();
+        });
+
+        socket.on('revenue:updated', handleRefresh);
+
+        socket.on('pricing:updated', (payload: any) => {
+          if (Array.isArray(payload?.items) && payload.items.length > 0) {
+            saveStoredPricing(payload.items, true);
+          }
+          queryClient.invalidateQueries({ queryKey: ['pricing'] });
           router.refresh();
         });
       } catch (err) {

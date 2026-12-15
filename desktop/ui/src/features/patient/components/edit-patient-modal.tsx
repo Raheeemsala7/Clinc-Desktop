@@ -82,12 +82,12 @@ export function EditPatientModal({ isOpen, onClose, patient, onSuccess }: EditPa
     e.preventDefault();
     setFormError(null);
 
-    const parts = fullName.trim().split(/\s+/);
-    if (parts.length < 4) {
+    const parts = fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length < 3) {
       setFormError(
         tr(
-          'يجب إدخال اسم المريض رباعياً على الأقل (أربعة أسماء).',
-          'Please enter the patient full name (at least 4 parts).'
+          'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة أسماء).',
+          'Please enter the patient full name (at least 3 parts).'
         )
       );
       return;
@@ -186,7 +186,7 @@ export function EditPatientModal({ isOpen, onClose, patient, onSuccess }: EditPa
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold text-slate-700">
           <div>
-            <label className="block mb-1.5 text-slate-700">{tr('الاسم بالكامل (رباعي) *', 'Full Name (4 parts) *')}</label>
+            <label className="block mb-1.5 text-slate-700">{tr('الاسم بالكامل (ثلاثي على الأقل) *', 'Full Name (at least 3 parts) *')}</label>
             <input
               type="text"
               required

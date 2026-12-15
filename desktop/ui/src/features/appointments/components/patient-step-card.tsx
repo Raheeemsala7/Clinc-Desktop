@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { SearchPatientInput } from './search-patient-input';
 import { CreatePatientForm } from '@/features/patient/components/create-patient-form';
+import { updatePatientAction } from '@/features/patient/apis/patient.action';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 
 /**
@@ -39,6 +40,52 @@ export function PatientStepCard() {
 
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
+  const [inlineFullName, setInlineFullName] = useState('');
+  const [isUpdatingName, setIsUpdatingName] = useState(false);
+
+  const selectedNamePartsCount = (selectedPatientName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const needsThreePartName = Boolean(selectedPatientId && selectedNamePartsCount < 3);
+
+  useEffect(() => {
+    setInlineFullName(selectedPatientName || '');
+  }, [selectedPatientId, selectedPatientName]);
+
+  const handleSaveCompletedName = async () => {
+    const trimmed = inlineFullName.trim().replace(/\s+/g, ' ');
+    if (trimmed.split(' ').filter(Boolean).length < 3) {
+      toast.error(
+        tr(
+          'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)',
+          'Patient name must be at least 3 parts'
+        )
+      );
+      return;
+    }
+    if (!selectedPatientId) return;
+    setIsUpdatingName(true);
+    try {
+      const res = await updatePatientAction(selectedPatientId, { fullName: trimmed });
+      if (res.status) {
+        setValue('patientName', trimmed, {
+          shouldValidate: true,
+          shouldDirty: true,
+          shouldTouch: true,
+        });
+        toast.success(
+          tr('تم تحديث اسم المريض ثلاثياً بنجاح', 'Patient full name updated successfully')
+        );
+      } else {
+        toast.error(res.message || tr('تعذر تحديث اسم المريض', 'Failed to update patient name'));
+      }
+    } catch {
+      toast.error(tr('حدث خطأ أثناء تحديث اسم المريض', 'Error updating patient name'));
+    } finally {
+      setIsUpdatingName(false);
+    }
+  };
 
   // قائمة الأمراض المزمنة المخصصة التي كتبها موظف الاستقبال
   const [customChronicDiseases, setCustomChronicDiseases] = useState<string[]>([]);
@@ -267,6 +314,40 @@ export function PatientStepCard() {
               {tr('تغيير', 'Change')}
             </button>
           </div>
+
+          {(needsThreePartName || errors.patientName) && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-2.5 animate-in fade-in-50">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  {errors.patientName?.message ||
+                    tr(
+                      'يجب أن يكون اسم المريض ثلاثياً على الأقل لإتمام الحجز — يرجى إكمال الاسم:',
+                      'Patient name must have at least 3 parts to book — please complete it:'
+                    )}
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={inlineFullName}
+                  onChange={(e) => setInlineFullName(e.target.value)}
+                  placeholder={tr('الاسم ثلاثي على الأقل (مثال: أحمد محمد علي)', 'At least 3 parts (e.g. Ahmed Mohamed Ali)')}
+                  className="flex-1 h-10 px-3 rounded-xl border border-amber-300 bg-white text-xs font-bold text-[#074C3A] focus:outline-none focus:border-[#0B7B5E]"
+                />
+                <button
+                  type="button"
+                  disabled={isUpdatingName}
+                  onClick={handleSaveCompletedName}
+                  className="h-10 px-4 rounded-xl bg-[#0B7B5E] hover:bg-[#074C3A] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+                >
+                  {isUpdatingName
+                    ? tr('جاري الحفظ...', 'Saving...')
+                    : tr('حفظ الاسم الثلاثي', 'Save 3-Part Name')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* خيار: هل المريض طفل أم لا؟ (مباشر وسهل للاستقبال) */}
           <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

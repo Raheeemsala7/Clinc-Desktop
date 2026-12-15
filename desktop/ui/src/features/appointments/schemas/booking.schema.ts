@@ -10,7 +10,14 @@ export const bookingSchema = (t?: any) =>
     .object({
       // 1. المريض
       patientId: z.string().min(1, t?.('patientRequired') || 'يرجى اختيار مريض أو تسجيل مريض جديد'),
-      patientName: z.string().min(3, t?.('patientNameMin') || 'اسم المريض مطلوب'),
+      patientName: z
+        .string()
+        .trim()
+        .min(1, t?.('patientNameMin') || 'اسم المريض مطلوب')
+        .refine(
+          (val) => val.trim().split(/\s+/).filter(Boolean).length >= 3,
+          t?.('patientNameThreeParts') || 'يجب إدخال اسم المريض ثلاثياً على الأقل (ثلاثة مقاطع)'
+        ),
       patientPhone: z.string(),
       patientGender: z.string().optional(),
       patientAge: z.union([z.number(), z.string()]).optional(),

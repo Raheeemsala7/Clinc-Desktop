@@ -1,4 +1,19 @@
-import { validateFourPartName } from './arabic';
+import { validateFourPartName, validateThreePartName } from './arabic';
+
+describe('validateThreePartName (Server Arabic Utility)', () => {
+  it('should accept valid three-part and four-part names in Arabic and English', () => {
+    expect(validateThreePartName('أحمد محمد علي').isValid).toBe(true);
+    expect(validateThreePartName('أحمد محمد علي').partsCount).toBe(3);
+    expect(validateThreePartName('أحمد محمد علي حسن').isValid).toBe(true);
+    expect(validateThreePartName('Ahmed Mohamed Ali').isValid).toBe(true);
+  });
+
+  it('should reject two-part, single, and empty names', () => {
+    expect(validateThreePartName('أحمد محمد').isValid).toBe(false);
+    expect(validateThreePartName('أحمد').isValid).toBe(false);
+    expect(validateThreePartName('').isValid).toBe(false);
+  });
+});
 
 describe('validateFourPartName (Server Arabic Utility)', () => {
   it('should accept valid four-part names in Arabic', () => {

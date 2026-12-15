@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { updateAppointmentAction, deleteAppointmentAction } from '../apis/appointment.action';
 import { useDoctorsQuery } from '../hooks/appointments.hook';
 import { getLocalizedAppointmentTypes } from '../constants/booking.constant';
+import { getPriceForType, syncPricingFromServer } from '@/features/pricing/pricing-storage';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
@@ -55,7 +56,10 @@ export function EditAppointmentModal({
     setTotalAmount(appointment.totalAmount || 0);
     setPaidAmount(appointment.paidAmount || 0);
     setNotes(appointment.notes || '');
-  }, [appointment]);
+    if (isOpen) {
+      void syncPricingFromServer();
+    }
+  }, [appointment, isOpen]);
 
   if (!isOpen) return null;
 
@@ -81,6 +85,12 @@ export function EditAppointmentModal({
         queryClient.invalidateQueries({ queryKey: ['queue'] });
         queryClient.invalidateQueries({ queryKey: ['appointments'] });
         queryClient.invalidateQueries({ queryKey: ['doctors'] });
+        queryClient.invalidateQueries({ queryKey: ['payments'] });
+        queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: { appointmentId: appointment.id } }));
+          window.dispatchEvent(new CustomEvent('clinic:revenue-updated', { detail: { appointmentId: appointment.id } }));
+        }
         onClose();
         if (onSuccess) onSuccess();
         router.refresh();
@@ -118,6 +128,11 @@ export function EditAppointmentModal({
         queryClient.invalidateQueries({ queryKey: ['queue'] });
         queryClient.invalidateQueries({ queryKey: ['appointments'] });
         queryClient.invalidateQueries({ queryKey: ['payments'] });
+        queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: { appointmentId: appointment.id } }));
+          window.dispatchEvent(new CustomEvent('clinic:revenue-updated', { detail: { appointmentId: appointment.id } }));
+        }
         onClose();
         if (onSuccess) onSuccess();
         router.refresh();
@@ -187,7 +202,15 @@ export function EditAppointmentModal({
             </label>
             <select
               value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
+              onChange={(e) => {
+                const nextType = e.target.value;
+                const oldDefault = getPriceForType(selectedType, totalAmount);
+                const nextDefault = getPriceForType(nextType, totalAmount);
+                setSelectedType(nextType);
+                if (totalAmount === oldDefault || totalAmount === appointment.totalAmount) {
+                  setTotalAmount(nextDefault);
+                }
+              }}
               className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-[#0B7B5E] cursor-pointer"
             >
               {appointmentTypes.map((t) => (

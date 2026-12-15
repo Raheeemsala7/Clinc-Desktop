@@ -4,7 +4,12 @@ import React, { useState, useEffect } from 'react';
 import { useFormContext, Controller, useWatch } from 'react-hook-form';
 import { BookingFormType } from '../types/booking';
 import { APPOINTMENT_TYPES, getAppointmentTypeLabel } from '../constants/booking.constant';
-import { getStoredPricing } from '@/features/pricing/pricing-storage';
+import {
+  getStoredPricing,
+  syncPricingFromServer,
+  subscribePricingUpdates,
+  ServicePriceItem,
+} from '@/features/pricing/pricing-storage';
 import {
   Check,
   AlertCircle,
@@ -85,8 +90,7 @@ export function AppointmentTypeStepCard() {
   const [typesList, setTypesList] = useState(APPOINTMENT_TYPES);
 
   useEffect(() => {
-    const syncPrices = () => {
-      const stored = getStoredPricing();
+    const applyPricing = (stored: ServicePriceItem[]) => {
       setTypesList((prev) =>
         prev.map((opt) => {
           const match = stored.find((s) => s.id === opt.id);
@@ -94,9 +98,16 @@ export function AppointmentTypeStepCard() {
         })
       );
     };
-    syncPrices();
-    window.addEventListener('pricing-updated', syncPrices);
-    return () => window.removeEventListener('pricing-updated', syncPrices);
+    applyPricing(getStoredPricing());
+    let active = true;
+    syncPricingFromServer().then((serverItems) => {
+      if (active) applyPricing(serverItems);
+    });
+    const unsubscribe = subscribePricingUpdates(applyPricing);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const handleSelectType = (typeId: BookingFormType['appointmentType'], defaultFee: number) => {

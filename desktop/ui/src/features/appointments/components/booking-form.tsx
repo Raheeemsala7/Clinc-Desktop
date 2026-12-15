@@ -18,7 +18,12 @@ import { toast } from 'sonner';
 import { useCreateAppointmentMutation } from '../hooks/appointments.hook';
 import { to24HourTime, getCurrentTime24 } from '../services/doctors.service';
 import { fileToBase64, uploadAttachmentsApi } from '../services/attachments.service';
-import { getPriceForType } from '@/features/pricing/pricing-storage';
+import {
+  getPriceForType,
+  syncPricingFromServer,
+  subscribePricingUpdates,
+  ServicePriceItem,
+} from '@/features/pricing/pricing-storage';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { getChronicDiseaseLabel } from '../constants/booking.constant';
 
@@ -59,8 +64,35 @@ export function BookingForm() {
   });
 
   useEffect(() => {
-    const fee = getPriceForType('CONSULTATION', 150);
-    methods.setValue('examinationFee', fee);
+    const syncFeeFromPricing = (items?: ServicePriceItem[]) => {
+      if (methods.getValues('isExempt')) return;
+      const currentType = methods.getValues('appointmentType') || 'CONSULTATION';
+      const dirtyFields = methods.formState.dirtyFields as Record<string, any>;
+      if (dirtyFields?.examinationFee) return;
+
+      if (items) {
+        const match = items.find((it) => it.id === currentType);
+        if (match !== undefined) {
+          methods.setValue('examinationFee', match.price);
+          return;
+        }
+      }
+      const fee = getPriceForType(currentType, currentType === 'CONSULTATION' ? 150 : 300);
+      methods.setValue('examinationFee', fee);
+    };
+
+    syncFeeFromPricing();
+    let active = true;
+    syncPricingFromServer().then((serverItems) => {
+      if (active) syncFeeFromPricing(serverItems);
+    });
+    const unsubscribe = subscribePricingUpdates((updatedItems) => {
+      if (active) syncFeeFromPricing(updatedItems);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [methods]);
 
   console.log(methods.formState.errors);

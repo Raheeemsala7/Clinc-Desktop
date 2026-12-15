@@ -46,3 +46,22 @@ export function validateFourPartName(name: string): {
     partsCount: parts.length,
   };
 }
+
+export function validateThreePartName(name: string): {
+  isValid: boolean;
+  normalized: string;
+  partsCount: number;
+} {
+  if (!name || typeof name !== 'string') {
+    return { isValid: false, normalized: '', partsCount: 0 };
+  }
+
+  const normalized = name.trim().replace(/\s+/g, ' ');
+  const parts = normalized.split(' ').filter((part) => part.length > 0);
+
+  return {
+    isValid: parts.length >= 3,
+    normalized,
+    partsCount: parts.length,
+  };
+}

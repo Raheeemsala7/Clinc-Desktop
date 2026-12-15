@@ -190,9 +190,17 @@ export function CalendarDayGridView({
       }
     });
 
-    // 3. من queueItems (TodayQueueItem)
+    // 3. من queueItems (TodayQueueItem - تعكس أحدث تعديلات الأسعار والحالات لحظياً)
     queueItems.forEach((q: any) => {
-      if (!map.has(q.id)) {
+      const existing = map.get(q.id);
+      const qTotal = Number(q.totalAmount ?? q.examinationFee ?? existing?.totalAmount ?? 0);
+      const qPaid = Number(q.paidAmount ?? existing?.paidAmount ?? 0);
+      const qRemaining = Number(q.remainingAmount ?? existing?.remainingAmount ?? Math.max(0, qTotal - qPaid));
+      const qIsExempt = Boolean(q.isExempt ?? (qTotal === 0));
+      const qIsFullyPaid = Boolean(q.isFullyPaid || (qTotal > 0 && qRemaining === 0 && qPaid >= qTotal));
+      const qHasRemaining = Boolean(q.hasRemaining || qRemaining > 0);
+
+      if (!existing) {
         map.set(q.id, {
           ...q,
           id: q.id,
@@ -205,13 +213,30 @@ export function CalendarDayGridView({
           queueNumber: q.queueNumber,
           queueOrder: q.queueOrder,
           doctorName: '',
-          totalAmount: Number(q.totalAmount || q.examinationFee || 0),
-          paidAmount: Number(q.paidAmount || 0),
-          remainingAmount: Number(q.remainingAmount || 0),
+          totalAmount: qTotal,
+          paidAmount: qPaid,
+          remainingAmount: qRemaining,
           discount: Number(q.discount || 0),
-          isExempt: Boolean(q.isExempt || q.totalAmount === 0),
-          isFullyPaid: Boolean(q.isFullyPaid || (q.totalAmount > 0 && q.paidAmount >= q.totalAmount)),
-          hasRemaining: Boolean(q.hasRemaining || (q.remainingAmount > 0)),
+          isExempt: qIsExempt,
+          isFullyPaid: qIsFullyPaid,
+          hasRemaining: qHasRemaining,
+        });
+      } else {
+        map.set(q.id, {
+          ...existing,
+          patientName: q.patientName || existing.patientName,
+          patientPhone: q.patientPhone || existing.patientPhone,
+          type: q.type || existing.type,
+          status: q.status || existing.status,
+          queueNumber: q.queueNumber ?? existing.queueNumber,
+          queueOrder: q.queueOrder ?? existing.queueOrder,
+          totalAmount: qTotal,
+          paidAmount: qPaid,
+          remainingAmount: qRemaining,
+          discount: Number(q.discount ?? existing.discount ?? 0),
+          isExempt: qIsExempt,
+          isFullyPaid: qIsFullyPaid,
+          hasRemaining: qHasRemaining,
         });
       }
     });

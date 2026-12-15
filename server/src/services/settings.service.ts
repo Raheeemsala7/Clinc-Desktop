@@ -12,6 +12,75 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   receptionMonthlyExpenseLimit: '1000',
 };
 
+export interface ClinicServicePriceItem {
+  id: string;
+  name: string;
+  nameEn: string;
+  description: string;
+  price: number;
+  durationMinutes: number;
+  dotColor: string;
+}
+
+const DEFAULT_SERVICE_PRICING: ClinicServicePriceItem[] = [
+  {
+    id: 'EXAMINATION',
+    name: 'كشف جديد',
+    nameEn: 'New Examination',
+    description: 'كشف أول مرة للعيادة وفحص شامل للأنف والأذن والحنجرة',
+    price: 300,
+    durationMinutes: 15,
+    dotColor: 'bg-[#0B7B5E]',
+  },
+  {
+    id: 'FOLLOW_UP',
+    name: 'إعادة كشف',
+    nameEn: 'Follow Up',
+    description: 'إعادة كشف ومتابعة تطور الحالة خلال فترة الاستشارة',
+    price: 50,
+    durationMinutes: 10,
+    dotColor: 'bg-emerald-500',
+  },
+  {
+    id: 'OPERATION_FOLLOWUP',
+    name: 'متابعة بعد عملية',
+    nameEn: 'Post-Op Follow Up',
+    description: 'متابعة وتغيير على الجروح وفحص ما بعد العمليات الجراحية',
+    price: 0,
+    durationMinutes: 15,
+    dotColor: 'bg-amber-500',
+  },
+  {
+    id: 'ENDOSCOPY',
+    name: 'فحص بالمنظار',
+    nameEn: 'Endoscopy Examination',
+    description: 'منظار تشخيصي متخصص للأذن أو الأنف أو الحنجرة وتوثيق الحالة',
+    price: 200,
+    durationMinutes: 20,
+    dotColor: 'bg-teal-500',
+  },
+  {
+    id: 'SURGERY',
+    name: 'تدخل جراحي / عمليات صغرى',
+    nameEn: 'Minor Surgery / Procedure',
+    description: 'إجراءات جراحية صغرى بالعيادة مثل كي الأنف أو تنظيف الأذن المتقدم',
+    price: 500,
+    durationMinutes: 30,
+    dotColor: 'bg-purple-600',
+  },
+  {
+    id: 'CONSULTATION',
+    name: 'استشارة طبية',
+    nameEn: 'Consultation',
+    description: 'استشارة ومراجعة نتائج الفحوصات والتحاليل الطبية والتقارير',
+    price: 150,
+    durationMinutes: 10,
+    dotColor: 'bg-indigo-500',
+  },
+];
+
+const SERVICE_PRICING_SETTING_KEY = 'clinic_service_pricing_v1';
+
 export class SettingsService {
   async getAll(): Promise<Record<string, string>> {
     const docs = await Setting.find();
@@ -36,6 +105,50 @@ export class SettingsService {
     );
 
     return this.getAll();
+  }
+
+  async getServicePricing(): Promise<ClinicServicePriceItem[]> {
+    const doc = await Setting.findById(SERVICE_PRICING_SETTING_KEY);
+    if (!doc?.value) return DEFAULT_SERVICE_PRICING;
+    try {
+      const parsed = JSON.parse(doc.value);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return DEFAULT_SERVICE_PRICING.map((def) => {
+          const found = parsed.find((p: any) => p && p.id === def.id);
+          return found
+            ? {
+                ...def,
+                ...found,
+                price: Math.max(0, Number(found.price ?? def.price)),
+                durationMinutes: Math.max(5, Number(found.durationMinutes ?? def.durationMinutes)),
+              }
+            : def;
+        });
+      }
+    } catch {}
+    return DEFAULT_SERVICE_PRICING;
+  }
+
+  async updateServicePricing(items: any[]): Promise<ClinicServicePriceItem[]> {
+    const list = Array.isArray(items) ? items : [];
+    const normalized = DEFAULT_SERVICE_PRICING.map((def) => {
+      const found = list.find((p: any) => p && p.id === def.id);
+      return found
+        ? {
+            ...def,
+            price: Math.max(0, Number(found.price ?? def.price)),
+            durationMinutes: Math.max(5, Number(found.durationMinutes ?? def.durationMinutes)),
+          }
+        : def;
+    });
+
+    await Setting.findByIdAndUpdate(
+      SERVICE_PRICING_SETTING_KEY,
+      { _id: SERVICE_PRICING_SETTING_KEY, value: JSON.stringify(normalized) },
+      { upsert: true, returnDocument: 'after' },
+    );
+
+    return normalized;
   }
 }
 

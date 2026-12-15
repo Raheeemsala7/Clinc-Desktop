@@ -145,8 +145,10 @@ export const DoctorDashboardView = ({
     refetch,
   } = useTodayQueueQuery(initialQueue);
 
-  const fetchCalendarForDate = useCallback(async (newDate: string) => {
-    setIsCalendarLoading(true);
+  const fetchCalendarForDate = useCallback(async (newDate: string, silent = false) => {
+    if (!silent) {
+      setIsCalendarLoading(true);
+    }
     setCurrentDate(newDate);
     currentDateRef.current = newDate;
     try {
@@ -164,7 +166,9 @@ export const DoctorDashboardView = ({
     } catch (e) {
       console.error('Failed to fetch calendar for date:', e);
     } finally {
-      setIsCalendarLoading(false);
+      if (!silent) {
+        setIsCalendarLoading(false);
+      }
     }
   }, []);
 
@@ -276,11 +280,21 @@ export const DoctorDashboardView = ({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleWindowFocus);
 
+    const handleRealtimeChange = () => {
+      if (!isMounted) return;
+      void refetch();
+      void fetchCalendarForDate(currentDateRef.current, true);
+    };
+    window.addEventListener('clinic:queue-changed', handleRealtimeChange);
+    window.addEventListener('clinic:revenue-updated', handleRealtimeChange);
+
     return () => {
       isMounted = false;
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('clinic:queue-changed', handleRealtimeChange);
+      window.removeEventListener('clinic:revenue-updated', handleRealtimeChange);
     };
   }, [dashboardView, calendarDisplayMode, selectedDate, fetchCalendarForDate, queryClient, refetch, router]);
 

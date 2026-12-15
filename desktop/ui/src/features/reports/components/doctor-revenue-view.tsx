@@ -148,7 +148,7 @@ export function DoctorRevenueView() {
       if (selectedDoctorId && selectedDoctorId !== 'ALL') {
         url += `&doctorId=${encodeURIComponent(selectedDoctorId)}`;
       }
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         setData(json.payload || json);
@@ -164,36 +164,49 @@ export function DoctorRevenueView() {
 
   useEffect(() => {
     let isCancelled = false;
-    const load = async () => {
-      setIsLoading(true);
+    const load = async (silent = false) => {
+      if (!silent) setIsLoading(true);
       try {
         let url = `/api/reports/doctor-revenue?from=${fromDate}&to=${toDate}`;
         if (selectedDoctorId && selectedDoctorId !== 'ALL') {
           url += `&doctorId=${encodeURIComponent(selectedDoctorId)}`;
         }
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
           if (!isCancelled) {
             setData(json.payload || json);
           }
-        } else if (!isCancelled) {
+        } else if (!isCancelled && !silent) {
           toast.error(tr('تعذر تحميل بيانات التقرير المالي', 'Failed to load financial report data'));
         }
       } catch {
-        if (!isCancelled) {
+        if (!isCancelled && !silent) {
           toast.error(tr('حدث خطأ أثناء تحميل التقرير', 'An error occurred while loading the report'));
         }
       } finally {
-        if (!isCancelled) {
+        if (!isCancelled && !silent) {
           setIsLoading(false);
         }
       }
     };
 
-    load();
+    void load(false);
+
+    const handleRealtimeRefresh = () => {
+      if (!isCancelled) {
+        void load(true);
+      }
+    };
+    window.addEventListener('clinic:queue-changed', handleRealtimeRefresh);
+    window.addEventListener('clinic:revenue-updated', handleRealtimeRefresh);
+    window.addEventListener('focus', handleRealtimeRefresh);
+
     return () => {
       isCancelled = true;
+      window.removeEventListener('clinic:queue-changed', handleRealtimeRefresh);
+      window.removeEventListener('clinic:revenue-updated', handleRealtimeRefresh);
+      window.removeEventListener('focus', handleRealtimeRefresh);
     };
   }, [fromDate, toDate, selectedDoctorId, tr]);
 
