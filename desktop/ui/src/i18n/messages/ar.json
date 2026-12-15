@@ -244,6 +244,8 @@
     "doctorStatus": {
       "title": "حالة الطبيب",
       "available": "طبيب: متاح",
+      "onBreak": "طبيب: في استراحة",
+      "withPatient": "طبيب: في كشف",
       "takeBreak": "أخذ استراحة"
     },
     "nav": {

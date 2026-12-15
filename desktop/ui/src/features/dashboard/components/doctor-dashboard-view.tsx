@@ -321,7 +321,10 @@ export const DoctorDashboardView = ({
     });
   };
 
-  const isAvailable = (doctorStatusData?.status || 'AVAILABLE') === 'AVAILABLE';
+  const currentDoctorStatus = doctorStatusData?.status || 'AVAILABLE';
+  const isOnBreak = currentDoctorStatus === 'BREAK';
+  const isWithPatient = currentDoctorStatus === 'WITH_PATIENT';
+  const isAvailable = !isOnBreak;
 
   // تصنيف المرضى
   const waitingPatients = queue.filter(
@@ -471,17 +474,30 @@ export const DoctorDashboardView = ({
           <button
             type="button"
             disabled={updateStatusMutation.isPending}
-            onClick={() => updateStatusMutation.mutate(isAvailable ? 'BREAK' : 'AVAILABLE')}
+            onClick={() => updateStatusMutation.mutate(isOnBreak ? 'AVAILABLE' : 'BREAK')}
             className={cn(
               'px-3 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs border',
-              isAvailable
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+              isOnBreak
+                ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                : isWithPatient
+                  ? 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
             )}
             title={tr('الضغط للتبديل بين متاح وأخذ استراحة', 'Click to toggle between Available and On Break')}
           >
-            <span className={cn('w-2 h-2 rounded-full', isAvailable ? 'bg-emerald-600' : 'bg-amber-500')} />
-            <span>{isAvailable ? tr('طبيب متاح', 'Available') : tr('في استراحة', 'On Break')}</span>
+            <span
+              className={cn(
+                'w-2 h-2 rounded-full',
+                isOnBreak ? 'bg-amber-500' : isWithPatient ? 'bg-sky-500' : 'bg-emerald-600'
+              )}
+            />
+            <span>
+              {isOnBreak
+                ? tr('في استراحة', 'On Break')
+                : isWithPatient
+                  ? tr('في كشف', 'With Patient')
+                  : tr('طبيب متاح', 'Available')}
+            </span>
           </button>
 
           {/* زر التحديث السريع */}

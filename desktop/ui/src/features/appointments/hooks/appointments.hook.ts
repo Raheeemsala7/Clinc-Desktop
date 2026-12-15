@@ -19,6 +19,11 @@ import {
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
 import { useAppLocale } from "@/shared/hooks/use-app-locale";
+import {
+  DoctorLiveStatus,
+  broadcastDoctorStatusChange,
+  updateDoctorStatusCache,
+} from "@/shared/utils/doctor-status-sync";
 
 export const patientKeys = {
     all: ["patients"] as const,
@@ -407,7 +412,7 @@ export function useDoctorStatusQuery(doctorId?: string) {
 
     return useQuery({
         queryKey: doctorStatusKeys.detail(doctorId),
-        queryFn: async (): Promise<{ doctorId: string; status: 'AVAILABLE' | 'BREAK'; updatedAt?: string }> => {
+        queryFn: async (): Promise<{ doctorId: string; status: DoctorLiveStatus; updatedAt?: string }> => {
             const qp = doctorId ? `?doctorId=${encodeURIComponent(doctorId)}` : '';
             const res = await fetch(`/api/doctor-status${qp}`, {
                 headers: { 'Content-Type': 'application/json' },
@@ -421,6 +426,7 @@ export function useDoctorStatusQuery(doctorId?: string) {
         },
         staleTime: 2_000,
         refetchInterval: 5_000,
+        refetchOnWindowFocus: true,
     });
 }
 
@@ -444,7 +450,26 @@ export function useUpdateDoctorStatusMutation() {
             }
             return res;
         },
-        onSuccess: (_, status) => {
+        onMutate: async (status) => {
+            await queryClient.cancelQueries({ queryKey: doctorStatusKeys.all });
+            const previousQueries = queryClient.getQueriesData({ queryKey: doctorStatusKeys.all });
+            const optimisticPayload = {
+                status,
+                updatedAt: new Date().toISOString(),
+            };
+            updateDoctorStatusCache(queryClient, optimisticPayload);
+            broadcastDoctorStatusChange(optimisticPayload);
+            return { previousQueries };
+        },
+        onSuccess: (res, status) => {
+            const serverPayload = res?.payload || res?.data;
+            const synced = {
+                doctorId: serverPayload?.doctorId,
+                status: (serverPayload?.status || status) as DoctorLiveStatus,
+                updatedAt: serverPayload?.updatedAt || new Date().toISOString(),
+            };
+            updateDoctorStatusCache(queryClient, synced);
+            broadcastDoctorStatusChange(synced);
             queryClient.invalidateQueries({ queryKey: doctorStatusKeys.all });
             toast.success(
                 status === 'AVAILABLE'
@@ -453,7 +478,13 @@ export function useUpdateDoctorStatusMutation() {
             );
             router.refresh();
         },
-        onError: (err: any) => {
+        onError: (err: any, _status, context) => {
+            if (context?.previousQueries) {
+                for (const [key, data] of context.previousQueries) {
+                    queryClient.setQueryData(key, data);
+                }
+            }
+            queryClient.invalidateQueries({ queryKey: doctorStatusKeys.all });
             toast.error(err.message || tr('حدث خطأ أثناء تحديث حالة الطبيب', 'An error occurred while updating doctor status'));
         },
     });

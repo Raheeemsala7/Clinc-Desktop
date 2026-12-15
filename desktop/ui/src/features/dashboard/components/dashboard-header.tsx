@@ -9,6 +9,7 @@ import { User, Phone } from 'lucide-react';
 import { SidebarTrigger } from '@/shared/components/ui/sidebar';
 import { AuthLanguageBtn } from '@/features/auth/components/auth-language-btn';
 import { DashboardSignOutBtn } from './dashboard-sign-out-btn';
+import { DoctorStatusBadge } from './doctor-status-badge';
 import { RealtimeStatusBadge } from '@/shared/components/realtime-status-badge';
 import { AppUpdateButton } from '@/shared/components/app-update-button';
 import {
@@ -148,12 +149,12 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
         {/* شارة حالة الاتصال اللحظي بالشبكة / السيرفر */}
         <RealtimeStatusBadge />
 
-        {/* شارة حالة الطبيب (تظهر للطبيب والاستقبال بلون هادئ مريح للعين) */}
+        {/* شارة حالة الطبيب اللحظية (تظهر للطبيب والاستقبال بلون هادئ وتستجيب فوراً لأي تغيير) */}
         {config.showDoctorStatus && (
-          <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-emerald-50 text-[#074C3A] border border-emerald-200/80 text-[11px] font-bold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{t('doctorStatus.available')}</span>
-          </div>
+          <DoctorStatusBadge
+            interactive={role === 'DOCTOR'}
+            className="hidden sm:inline-flex"
+          />
         )}
 
         <div className="h-4 w-px bg-slate-200/80 hidden sm:block mx-0.5" />

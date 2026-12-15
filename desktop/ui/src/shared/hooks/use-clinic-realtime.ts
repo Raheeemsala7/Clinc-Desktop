@@ -6,6 +6,12 @@ import { useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { saveStoredPricing } from '@/features/pricing/pricing-storage';
+import {
+  DoctorLiveStatus,
+  broadcastDoctorStatusChange,
+  subscribeDoctorStatusChange,
+  updateDoctorStatusCache,
+} from '@/shared/utils/doctor-status-sync';
 
 export type RealtimeStatus = 'connected' | 'connecting' | 'disconnected';
 
@@ -17,6 +23,10 @@ export function useClinicRealtime() {
 
   useEffect(() => {
     let active = true;
+
+    const unsubscribeDoctorSync = subscribeDoctorStatusChange((payload) => {
+      updateDoctorStatusCache(queryClient, payload);
+    });
 
     async function initSocket() {
       try {
@@ -125,11 +135,23 @@ export function useClinicRealtime() {
           }
         });
 
-        socket.on('doctor:status_changed', () => {
-          queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
-          queryClient.invalidateQueries({ queryKey: ['doctors'] });
-          router.refresh();
-        });
+        socket.on(
+          'doctor:status_changed',
+          (payload?: { doctorId?: string; status?: DoctorLiveStatus; timestamp?: string }) => {
+            if (payload?.status) {
+              const synced = {
+                doctorId: payload.doctorId,
+                status: payload.status,
+                updatedAt: payload.timestamp || new Date().toISOString(),
+              };
+              updateDoctorStatusCache(queryClient, synced);
+              broadcastDoctorStatusChange(synced);
+            }
+            queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
+            queryClient.invalidateQueries({ queryKey: ['doctors'] });
+            router.refresh();
+          }
+        );
 
         socket.on('examination:completed', handleRefresh);
 
@@ -163,6 +185,7 @@ export function useClinicRealtime() {
 
     return () => {
       active = false;
+      unsubscribeDoctorSync();
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;

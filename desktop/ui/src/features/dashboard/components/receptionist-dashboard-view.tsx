@@ -10,6 +10,7 @@ import { TableAppoinmentsReception } from '@/features/appointments/components/ta
 import { fetchDoctorsFromBackend } from '@/features/appointments/apis/doctors.api';
 import { DoctorOption } from '@/features/appointments/types/booking';
 import { getNextAuthToken } from '@/shared/lib/utils/auth.util';
+import { DoctorStatusBadge } from './doctor-status-badge';
 
 /**
  * المحتوى الخاص بشاشة الاستقبال (Receptionist Dashboard) - Server Component مع Suspense & ErrorBoundary
@@ -17,7 +18,6 @@ import { getNextAuthToken } from '@/shared/lib/utils/auth.util';
 export async function ReceptionistDashboardView({ doctorId }: { doctorId?: string } = {}) {
   const { dir, tr } = await getServerLocaleInfo();
   const t = await getTranslations('Dashboard.receptionist');
-  const tDoctorStatus = await getTranslations('Dashboard.doctorStatus');
 
   const token = await getNextAuthToken();
   const doctorsRes = await fetchDoctorsFromBackend(token?.accessToken).catch(() => null);
@@ -35,10 +35,10 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
             <h2 className="text-2xl sm:text-3xl font-black text-[#074C3A] tracking-tight">
               {t('title')}
             </h2>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold shadow-2xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{tDoctorStatus('available')}</span>
-            </span>
+            <DoctorStatusBadge
+              doctorId={doctorId && doctorId !== 'all' ? doctorId : undefined}
+              size="sm"
+            />
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {t('subtitle')}

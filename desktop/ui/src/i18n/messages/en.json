@@ -244,6 +244,8 @@
     "doctorStatus": {
       "title": "Doctor Status",
       "available": "Doctor: Available",
+      "onBreak": "Doctor: On Break",
+      "withPatient": "Doctor: With Patient",
       "takeBreak": "Take a Break"
     },
     "nav": {

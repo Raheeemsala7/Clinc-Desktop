@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { AppointmentsService } from '../services/appointments.service';
+import { QueueService } from '../services/queue.service';
 import { RealtimeService } from '../realtime/socket.server';
 import { asyncHandler } from '../middleware/asyncHandler';
 import { sendSuccess, sendPaginated } from '../utils/response';
@@ -94,9 +95,10 @@ export class AppointmentsController {
           status: 'WITH_PATIENT',
         });
       } else if (action === 'finish-exam' || action === 'complete' || action === 'checkout') {
+        const liveDoctorStatus = await QueueService.getDoctorStatus(result.doctorId);
         RealtimeService.emitDoctorStatusChanged({
           doctorId: result.doctorId,
-          status: 'AVAILABLE',
+          status: liveDoctorStatus.status,
         });
       }
       sendSuccess(res, result, { message: `Appointment transitioned to ${action}` });
@@ -117,9 +119,10 @@ export class AppointmentsController {
       clinicDate: result.clinicDate,
       doctorId: result.doctorId,
     });
+    const liveDoctorStatus = await QueueService.getDoctorStatus(result.doctorId);
     RealtimeService.emitDoctorStatusChanged({
       doctorId: result.doctorId,
-      status: 'AVAILABLE',
+      status: liveDoctorStatus.status,
     });
     sendSuccess(res, result, { message: 'Appointment checked out successfully' });
   });
