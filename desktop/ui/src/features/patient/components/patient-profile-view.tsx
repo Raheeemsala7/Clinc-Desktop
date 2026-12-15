@@ -62,12 +62,13 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
         name: patientName,
         id: details.patient.id,
         fileNumber: details.patient.fileNumber || undefined,
+        phone: details.patient.phone || undefined,
       });
     }
     return () => {
       setActiveHeaderPatient(null);
     };
-  }, [details?.patient?.fullName, details?.patient?.id, details?.patient?.fileNumber]);
+  }, [details?.patient?.fullName, details?.patient?.id, details?.patient?.fileNumber, details?.patient?.phone]);
 
   // حالة الروشتات المطوية (افتراضياً مفتوحة - open by default)
   const [collapsedRxIds, setCollapsedRxIds] = useState<Record<string, boolean>>({});

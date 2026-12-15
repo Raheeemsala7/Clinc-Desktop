@@ -9,14 +9,15 @@ import { cn } from '@/lib/utils';
 
 interface AuthLanguageBtnProps {
   className?: string;
+  compact?: boolean;
 }
 
 /**
  * زر تبديل اللغة المتجاوب:
- * - على الشاشات الكبيرة: ⇄ ENGLISH / العربية
- * - على الموبايل: أيقونة الكوكب + أول حرفين من اللغة (EN / AR) لتوفير المساحة
+ * - في الوضع المصغر (الهيدر): أيقونة الكوكب + EN / AR بحجم مدمج ومريح للعين
+ * - في الوضع الكامل: ⇄ ENGLISH / العربية
  */
-export function AuthLanguageBtn({ className }: AuthLanguageBtnProps) {
+export function AuthLanguageBtn({ className, compact = false }: AuthLanguageBtnProps) {
   const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -32,6 +33,26 @@ export function AuthLanguageBtn({ className }: AuthLanguageBtnProps) {
       router.refresh();
     });
   };
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={handleToggle}
+        disabled={isPending}
+        aria-label={isArabic ? 'Switch to English' : 'التحويل إلى اللغة العربية'}
+        title={isArabic ? 'Switch to English' : 'التحويل إلى اللغة العربية'}
+        className={cn(
+          'inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-full border border-slate-200/80 bg-slate-50/80 hover:bg-emerald-50 hover:border-emerald-200 text-[11px] font-black text-slate-600 hover:text-[#074C3A] transition-all select-none cursor-pointer active:scale-95',
+          isPending && 'opacity-60 pointer-events-none',
+          className
+        )}
+      >
+        <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+        <span className="font-mono tracking-wide">{shortLabel}</span>
+      </button>
+    );
+  }
 
   return (
     <button

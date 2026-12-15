@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useSession } from 'next-auth/react';
-import { User } from 'lucide-react';
+import { User, Phone } from 'lucide-react';
 import { SidebarTrigger } from '@/shared/components/ui/sidebar';
 import { AuthLanguageBtn } from '@/features/auth/components/auth-language-btn';
-import { DashboardNotifications } from './dashboard-notifications';
 import { DashboardSignOutBtn } from './dashboard-sign-out-btn';
 import { RealtimeStatusBadge } from '@/shared/components/realtime-status-badge';
 import { AppUpdateButton } from '@/shared/components/app-update-button';
@@ -96,10 +95,10 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
   }
 
   return (
-    <header className="w-full bg-white/80 backdrop-blur-md border-b border-slate-200/70 py-3.5 px-3 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-30 select-none shadow-xs">
+    <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/70 py-2.5 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 select-none shadow-[0_1px_3px_rgba(15,23,42,0.03)]">
       {/* الجانب الأيمن (في RTL): زر فتح/طي الـ Sidebar + اسم المريض (عند فتح ملفه/كشفه) أو الترحيب بالدور */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-        <SidebarTrigger className="text-[#0B241D] hover:bg-emerald-50 rounded-xl shrink-0" />
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <SidebarTrigger className="w-8 h-8 text-slate-600 hover:text-[#074C3A] hover:bg-emerald-50/80 rounded-full shrink-0 transition-colors" />
 
         {isPatientPage && activePatient?.name ? (
           <Link
@@ -110,21 +109,30 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
                   : `/dashboard/patients/${activePatient.id}`
                 : '#'
             }
-            className="text-xs sm:text-base font-black text-[#074C3A] hover:text-[#0B7B5E] tracking-tight truncate flex items-center gap-2 transition-colors group cursor-pointer bg-emerald-50/90 border border-emerald-200/80 px-3 py-1 rounded-xl"
+            className="h-8 text-xs sm:text-sm font-black text-[#074C3A] hover:text-[#0B7B5E] tracking-tight truncate inline-flex items-center gap-2 transition-colors group cursor-pointer bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 px-3 rounded-full"
             title={activePatient.name}
           >
-            <User className="w-4 h-4 text-[#0B7B5E] shrink-0" />
+            <User className="w-3.5 h-3.5 text-[#0B7B5E] shrink-0" />
             <span className="truncate">{activePatient.name}</span>
             {activePatient.fileNumber && (
-              <span className="text-[11px] font-mono font-black text-[#0B7B5E] bg-white px-1.5 py-0.5 rounded-md border border-emerald-200 shrink-0 hidden sm:inline-block">
+              <span className="text-[11px] font-mono font-black text-[#0B7B5E] bg-white px-2 py-0.2 rounded-full border border-emerald-200/80 shrink-0 hidden sm:inline-block">
                 #{activePatient.fileNumber}
+              </span>
+            )}
+            {activePatient.phone && (
+              <span
+                dir="ltr"
+                className="text-[11px] font-mono font-bold text-slate-600 bg-white/90 px-2 py-0.2 rounded-full border border-slate-200/80 shrink-0 hidden md:inline-flex items-center gap-1"
+              >
+                <Phone className="w-2.5 h-2.5 text-[#0B7B5E]" />
+                <span>{activePatient.phone}</span>
               </span>
             )}
           </Link>
         ) : (
           <Link
             href="/dashboard/profile"
-            className="text-xs sm:text-base font-black text-[#0B241D] hover:text-[#0B7B5E] tracking-tight truncate flex items-center gap-1.5 transition-colors group cursor-pointer"
+            className="text-xs sm:text-sm font-black text-[#0B241D] hover:text-[#0B7B5E] tracking-tight truncate inline-flex items-center gap-1.5 transition-colors group cursor-pointer"
             title={isAr ? 'الملف الشخصي' : 'Profile'}
           >
             <span>{dynamicGreeting}</span>
@@ -132,27 +140,26 @@ export function DashboardHeader({ role }: DashboardHeaderProps) {
         )}
       </div>
 
-      {/* الجانب الأيسر (في RTL): زر التحديثات + حالة الطبيب + زر اللغة المتجاوب + زر الإشعارات + زر الخروج */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* الجانب الأيسر (في RTL): عناصر حالة هادئة ومتناسقة + زر لغة مصغر + زر الخروج */}
+      <div className="flex items-center gap-2 shrink-0">
         {/* زر التحديث التلقائي المباشر */}
         <AppUpdateButton />
 
         {/* شارة حالة الاتصال اللحظي بالشبكة / السيرفر */}
         <RealtimeStatusBadge />
 
-        {/* شارة حالة الطبيب (تظهر للطبيب والاستقبال) */}
+        {/* شارة حالة الطبيب (تظهر للطبيب والاستقبال بلون هادئ مريح للعين) */}
         {config.showDoctorStatus && (
-          <div className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#16A34A] text-white text-xs font-bold shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+          <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-emerald-50 text-[#074C3A] border border-emerald-200/80 text-[11px] font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>{t('doctorStatus.available')}</span>
           </div>
         )}
 
-        {/* زر تبديل اللغة (على الموبايل: أيقونة الكوكب + EN/AR، وعلى الديسكتوب: الزر كاملاً) */}
-        <AuthLanguageBtn className="inline-flex" />
+        <div className="h-4 w-px bg-slate-200/80 hidden sm:block mx-0.5" />
 
-        {/* قائمة الإشعارات التفاعلية مع شارة عدد الإشعارات */}
-        <DashboardNotifications />
+        {/* زر تبديل اللغة المصغر */}
+        <AuthLanguageBtn compact className="inline-flex" />
 
         {/* زر تسجيل الخروج من لوحة التحكم */}
         <DashboardSignOutBtn />

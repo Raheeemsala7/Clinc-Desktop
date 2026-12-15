@@ -19,6 +19,7 @@ import {
   AlertCircle,
   LogIn,
   ExternalLink,
+  Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useSidebar } from '@/shared/components/ui/sidebar';
@@ -300,6 +301,7 @@ export function EntExaminationForm({
     const pName = effectivePatient?.fullName || patient?.fullName;
     const pId = effectivePatient?.id || patient?.id || appointment?.patientId;
     const fNo = effectivePatient?.fileNumber || examData.fileNo;
+    const pPhone = effectivePatient?.phone || patient?.phone;
     if (pName && typeof document !== 'undefined') {
       document.title = `${activeTab === 'prescription' ? 'روشتة' : 'كشف'}: ${pName} · ميدورا (Medora)`;
     }
@@ -308,12 +310,13 @@ export function EntExaminationForm({
         name: pName,
         id: pId,
         fileNumber: fNo || undefined,
+        phone: pPhone || undefined,
       });
     }
     return () => {
       setActiveHeaderPatient(null);
     };
-  }, [effectivePatient?.fullName, patient?.fullName, effectivePatient?.id, patient?.id, appointment?.patientId, effectivePatient?.fileNumber, examData.fileNo, activeTab]);
+  }, [effectivePatient?.fullName, patient?.fullName, effectivePatient?.id, patient?.id, appointment?.patientId, effectivePatient?.fileNumber, examData.fileNo, effectivePatient?.phone, patient?.phone, activeTab]);
 
   // حفظ كود المريض فوراً في ملف المريض عند تعديل حقل File NO في استمارة الكشف وبث التحديث للجميع
   const handleFileNoCommit = async (rawValue: string) => {
@@ -613,6 +616,15 @@ export function EntExaminationForm({
               {(effectivePatient?.fileNumber || examData.fileNo) && (
                 <span className="text-xs font-mono font-black text-[#0B7B5E] bg-[#E3F5EE] border border-[#CBE7DB] px-2.5 py-0.5 rounded-full">
                   #{effectivePatient?.fileNumber || examData.fileNo}
+                </span>
+              )}
+              {(effectivePatient?.phone || patient?.phone) && (
+                <span
+                  dir="ltr"
+                  className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full"
+                >
+                  <Phone className="w-3 h-3 text-[#0B7B5E]" />
+                  <span>{effectivePatient?.phone || patient?.phone}</span>
                 </span>
               )}
 

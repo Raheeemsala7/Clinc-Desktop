@@ -33,7 +33,7 @@ export function DashboardSignOutBtn({ className }: DashboardSignOutBtnProps) {
       onClick={handleSignOut}
       disabled={isPending}
       className={cn(
-        'w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-rose-600 hover:text-white hover:bg-rose-600 bg-rose-50 border border-rose-200/80 transition-all duration-200 shadow-xs hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none',
+        'w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-rose-600 bg-slate-50/80 hover:bg-rose-50 border border-slate-200/80 hover:border-rose-200 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none',
         className
       )}
       aria-label={title}

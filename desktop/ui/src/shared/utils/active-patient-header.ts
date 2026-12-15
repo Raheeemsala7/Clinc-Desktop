@@ -2,6 +2,7 @@ export interface ActiveHeaderPatient {
   name: string;
   id?: string;
   fileNumber?: string;
+  phone?: string;
 }
 
 const EVENT_NAME = 'clinic:active-patient-changed';
