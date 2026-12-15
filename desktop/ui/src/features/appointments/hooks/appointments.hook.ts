@@ -462,7 +462,7 @@ export function useUpdateDoctorStatusMutation() {
             return { previousQueries };
         },
         onSuccess: (res, status) => {
-            const serverPayload = res?.payload || res?.data;
+            const serverPayload = res && 'payload' in res ? res.payload : undefined;
             const synced = {
                 doctorId: serverPayload?.doctorId,
                 status: (serverPayload?.status || status) as DoctorLiveStatus,

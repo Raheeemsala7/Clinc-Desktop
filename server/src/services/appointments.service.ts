@@ -1111,10 +1111,10 @@ export class AppointmentsService {
         { appointmentId: appt.id, status: 'OPEN' },
         { status: 'CLOSED', closedAt: now },
       );
-      await DoctorStatus.findByIdAndUpdate(
+      await AppointmentsService.syncDoctorAvailableOnVisitEnd(
         appt.doctorId,
-        { _id: appt.doctorId, status: 'AVAILABLE' },
-        { upsert: true, returnDocument: 'after' },
+        appt.id,
+        action === 'checkout',
       );
     }
 
@@ -1129,6 +1129,30 @@ export class AppointmentsService {
     });
 
     return appt.toJSON();
+  }
+
+  private static async syncDoctorAvailableOnVisitEnd(
+    doctorId: string,
+    appointmentId: string,
+    preserveBreak: boolean,
+  ) {
+    const otherInProgress = await Appointment.exists({
+      doctorId,
+      _id: { $ne: appointmentId },
+      status: 'IN_PROGRESS',
+    });
+    if (otherInProgress) return;
+
+    if (preserveBreak) {
+      const currentStatus = await DoctorStatus.findById(doctorId);
+      if (currentStatus?.status === 'BREAK') return;
+    }
+
+    await DoctorStatus.findByIdAndUpdate(
+      doctorId,
+      { _id: doctorId, status: 'AVAILABLE' },
+      { upsert: true, returnDocument: 'after' },
+    );
   }
 
   static async checkout(
@@ -1252,11 +1276,7 @@ export class AppointmentsService {
         { status: 'CLOSED', closedAt: now },
       );
 
-      await DoctorStatus.findByIdAndUpdate(
-        appt.doctorId,
-        { _id: appt.doctorId, status: 'AVAILABLE' },
-        { upsert: true, returnDocument: 'after' },
-      );
+      await AppointmentsService.syncDoctorAvailableOnVisitEnd(appt.doctorId, appt.id, true);
     }
 
     await appt.save();
