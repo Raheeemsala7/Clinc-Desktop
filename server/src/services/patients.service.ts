@@ -595,8 +595,10 @@ export class PatientsService {
           }
         })
       );
-      // Filter out any failed mappings
-      prescriptions = prescriptions.filter(Boolean);
+      // Filter out any failed mappings or empty draft prescriptions
+      prescriptions = prescriptions.filter(
+        (rx) => Boolean(rx) && Array.isArray(rx.items) && rx.items.length > 0
+      );
     } catch (rxFetchErr) {
       console.error('[PatientsService] Error fetching prescriptions:', rxFetchErr);
       prescriptions = [];

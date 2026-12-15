@@ -1041,6 +1041,23 @@ export function PrescriptionView({
     }));
   };
 
+  const clearAllItems = () => {
+    setActiveDropdownRowId(null);
+    setActiveFormRowId(null);
+    setIsFormSearchFiltering(false);
+    setExpandedManualEditRows({});
+    onChange((prev) => ({
+      ...prev,
+      prescriptionItems: [],
+    }));
+    toast.success(
+      tr(
+        'تم مسح الأدوية السابقة — يمكنك الآن كتابة روشتة جديدة',
+        'Cleared previous medications — you can now write a new prescription'
+      )
+    );
+  };
+
   const addQuickDrug = (drug: SavedDrugItem | Omit<PrescriptionMedicine, 'id'>) => {
     const newItem: PrescriptionMedicine = {
       id: Math.random().toString(36).substring(2, 9),
@@ -1156,6 +1173,21 @@ export function PrescriptionView({
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
               <span>{tr('دليل رموز الاختصارات ⚡', 'Shortcut Guide ⚡')}</span>
             </button>
+
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAllItems}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 text-xs font-black transition-all shadow-2xs cursor-pointer"
+                title={tr(
+                  'مسح جميع الأدوية الظاهرة لكتابة روشتة جديدة (مع الاحتفاظ بالروشتات السابقة في السجل)',
+                  'Clear all current medications to write a fresh prescription (past prescriptions remain in history)'
+                )}
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                <span>{tr('مسح الأدوية (روشتة جديدة)', 'Clear Rx (New Prescription)')}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1318,15 +1350,26 @@ export function PrescriptionView({
         )}
 
         {items.length === 0 ? (
-          <div className="text-center py-10 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200 space-y-2">
+          <div
+            onClick={addItem}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                addItem();
+              }
+            }}
+            className="text-center py-10 bg-slate-50/60 hover:bg-[#E3F5EE]/30 rounded-2xl border border-dashed border-slate-200 hover:border-[#0B7B5E]/60 space-y-2.5 cursor-pointer transition-colors"
+          >
             <Pill className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-bold text-slate-600">
               {tr('لم تتم إضافة أي أدوية حتى الآن.', 'No medications added yet.')}
             </p>
             <p className="text-[11px] text-slate-500">
               {tr(
-                'اضغط على أحد الأدوية السريعة بالأعلى أو اضغط "إضافة صنف دواء" لبدء كتابة الروشتة.',
-                'Click "Add Medication" above to start writing the prescription.'
+                'اضغط هنا أو على "إضافة صنف دواء" لبدء كتابة الروشتة الجديدة.',
+                'Click here or "Add Medication" above to start writing the prescription.'
               )}
             </p>
           </div>

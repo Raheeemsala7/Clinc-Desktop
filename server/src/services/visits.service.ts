@@ -102,12 +102,12 @@ export class VisitsService {
       const validItems = entExamination.prescriptionItems.filter(
         (it: any) => it && it.drugName && it.drugName.trim().length > 0
       );
-      if (validItems.length > 0) {
-        try {
-          const { Prescription } = await import('../models');
-          const existingRx = await Prescription.findOne({
-            $or: [{ visitId: visit._id }, { appointmentId: visit.appointmentId }],
-          });
+      try {
+        const { Prescription } = await import('../models');
+        const existingRx = await Prescription.findOne({
+          $or: [{ visitId: visit._id }, { appointmentId: visit.appointmentId }],
+        });
+        if (validItems.length > 0) {
           const mappedItems = validItems.map((it: any, sIdx: number) => ({
             drugName: it.drugName.trim(),
             form: it.form?.trim() || 'Tablet',
@@ -137,9 +137,11 @@ export class VisitsService {
               items: mappedItems,
             });
           }
-        } catch (rxErr) {
-          console.error('[VisitsService] Failed to sync prescription in autosave:', rxErr);
+        } else if (existingRx) {
+          await Prescription.deleteOne({ _id: existingRx._id });
         }
+      } catch (rxErr) {
+        console.error('[VisitsService] Failed to sync prescription in autosave:', rxErr);
       }
     }
 
