@@ -865,12 +865,29 @@ export class AppointmentsService {
     const appt = await Appointment.findById(id);
     if (!appt) throw new NotFoundError('Appointment not found');
 
-    const [patient, doctor] = await Promise.all([
+    const [patient, doctor, patientApptsWithNotes] = await Promise.all([
       Patient.findById(appt.patientId).select(
         'id fileNumber fullName phone gender dateOfBirth age address occupation maritalStatus generalNotes masterExamination',
       ),
       User.findById(appt.doctorId).select('id name'),
+      Appointment.find({
+        patientId: appt.patientId,
+        status: { $nin: ['CANCELLED', 'NO_SHOW'] },
+        notes: { $exists: true, $nin: ['', null] },
+      })
+        .select('id clinicDate notes createdAt')
+        .sort({ clinicDate: -1, createdAt: -1 }),
     ]);
+
+    const receptionNotes = patientApptsWithNotes
+      .map((a) => ({
+        id: a.id,
+        date:
+          a.clinicDate ||
+          (a.createdAt ? new Date(a.createdAt).toISOString().slice(0, 10) : ''),
+        note: String(a.notes || '').trim(),
+      }))
+      .filter((entry) => entry.note.length > 0);
 
     let visit = await Visit.findOne({ appointmentId: appt.id });
     if (!visit) {
@@ -891,13 +908,15 @@ export class AppointmentsService {
           : (patient as any)?.masterExamination || {};
 
       // التأكد في أول كشف للمريض (بدون زيارات فحص سابقة) أن تكون رسومات الفحص فارغة تماماً
+      // وعدم نسخ حقل NB القديم بل إعادة تكوينه من ملاحظات حجوزات الاستقبال
+      const { nb: _prevNb, nbAutoSnapshot: _prevNbSnap, ...cleanPrevExam } = rawInitialExam as any;
       const initialExam = previousVisitWithExam
-        ? rawInitialExam
+        ? cleanPrevExam
         : {
-            ...rawInitialExam,
-            ...(rawInitialExam.ear ? { ear: { ...rawInitialExam.ear, drawing: '', drawingHistory: [] } } : {}),
-            ...(rawInitialExam.nose ? { nose: { ...rawInitialExam.nose, drawing: '', drawingHistory: [] } } : {}),
-            ...(rawInitialExam.larynx ? { larynx: { ...rawInitialExam.larynx, drawing: '', drawingHistory: [] } } : {}),
+            ...cleanPrevExam,
+            ...(cleanPrevExam.ear ? { ear: { ...cleanPrevExam.ear, drawing: '', drawingHistory: [] } } : {}),
+            ...(cleanPrevExam.nose ? { nose: { ...cleanPrevExam.nose, drawing: '', drawingHistory: [] } } : {}),
+            ...(cleanPrevExam.larynx ? { larynx: { ...cleanPrevExam.larynx, drawing: '', drawingHistory: [] } } : {}),
           };
 
       visit = await Visit.create({
@@ -926,13 +945,15 @@ export class AppointmentsService {
           : (patient as any)?.masterExamination || {};
 
       // التأكد في أول كشف للمريض (بدون زيارات فحص سابقة) أن تكون رسومات الفحص فارغة تماماً
+      // وعدم نسخ حقل NB القديم بل إعادة تكوينه من ملاحظات حجوزات الاستقبال
+      const { nb: _prevNb, nbAutoSnapshot: _prevNbSnap, ...cleanPrevExam } = rawInitialExam as any;
       const initialExam = previousVisitWithExam
-        ? rawInitialExam
+        ? cleanPrevExam
         : {
-            ...rawInitialExam,
-            ...(rawInitialExam.ear ? { ear: { ...rawInitialExam.ear, drawing: '', drawingHistory: [] } } : {}),
-            ...(rawInitialExam.nose ? { nose: { ...rawInitialExam.nose, drawing: '', drawingHistory: [] } } : {}),
-            ...(rawInitialExam.larynx ? { larynx: { ...rawInitialExam.larynx, drawing: '', drawingHistory: [] } } : {}),
+            ...cleanPrevExam,
+            ...(cleanPrevExam.ear ? { ear: { ...cleanPrevExam.ear, drawing: '', drawingHistory: [] } } : {}),
+            ...(cleanPrevExam.nose ? { nose: { ...cleanPrevExam.nose, drawing: '', drawingHistory: [] } } : {}),
+            ...(cleanPrevExam.larynx ? { larynx: { ...cleanPrevExam.larynx, drawing: '', drawingHistory: [] } } : {}),
           };
 
       if (initialExam && Object.keys(initialExam).length > 0) {
@@ -1001,6 +1022,7 @@ export class AppointmentsService {
       patient: patient ? patient.toJSON() : null,
       doctor: doctor ? doctor.toJSON() : null,
       visit: visitJson,
+      receptionNotes,
     };
   }
 

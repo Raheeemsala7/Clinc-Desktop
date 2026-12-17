@@ -25,6 +25,10 @@ import { toast } from 'sonner';
 import { useSidebar } from '@/shared/components/ui/sidebar';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { EntExaminationData } from '../types/ent-examination.types';
+import {
+  formatReceptionNotesForNb,
+  ReceptionBookingNoteItem,
+} from '../utils/reception-notes';
 import { EntPaperSheet } from './ent-paper-sheet';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
 import { emitClinicSyncEvent } from '@/shared/utils/search.utils';
@@ -44,6 +48,7 @@ interface EntExaminationFormProps {
   patient: any;
   doctor: any;
   visit: any;
+  receptionNotes?: ReceptionBookingNoteItem[];
 }
 
 export function EntExaminationForm({
@@ -51,6 +56,7 @@ export function EntExaminationForm({
   patient,
   doctor,
   visit,
+  receptionNotes = [],
 }: EntExaminationFormProps) {
   const { isAr, dir, tr } = useAppLocale();
   const router = useRouter();
@@ -109,6 +115,20 @@ export function EntExaminationForm({
       ? 'Divorced'
       : 'Married');
 
+  const initialFormattedNb = formatReceptionNotesForNb(
+    receptionNotes.length > 0
+      ? receptionNotes
+      : appointment?.notes
+        ? [{ clinicDate: appointment?.clinicDate, note: appointment.notes }]
+        : []
+  );
+  const savedNb = typeof existingExam.nb === 'string' ? existingExam.nb : '';
+  const savedNbSnapshot =
+    typeof existingExam.nbAutoSnapshot === 'string' ? existingExam.nbAutoSnapshot : '';
+  const shouldUseFreshNb =
+    !savedNb.trim() ||
+    (Boolean(savedNbSnapshot.trim()) && savedNb.trim() === savedNbSnapshot.trim());
+
   const [examData, setExamData] = useState<EntExaminationData>({
     fileNo: defaultFileNo,
     date: existingExam.date || appointment?.clinicDate || new Date().toISOString().slice(0, 10),
@@ -118,6 +138,8 @@ export function EntExaminationForm({
     habits: existingExam.habits || '',
     smokingIndex: existingExam.smokingIndex || '',
 
+    nb: shouldUseFreshNb ? initialFormattedNb : savedNb,
+    nbAutoSnapshot: initialFormattedNb,
     complaint: existingExam.complaint || visit?.complaint || '',
     historyOfPresentIllness: existingExam.historyOfPresentIllness || '',
 
@@ -295,6 +317,38 @@ export function EntExaminationForm({
     window.addEventListener('clinic:patient-updated', onPatientUpdated);
     return () => window.removeEventListener('clinic:patient-updated', onPatientUpdated);
   }, [patient?.id, (patient as any)?._id, router, tr]);
+
+  // مزامنة ملاحظات الاستقبال في حقل NB تلقائياً عند تحديث بيانات الحجز
+  useEffect(() => {
+    const fallbackNotes =
+      receptionNotes.length > 0
+        ? receptionNotes
+        : appointment?.notes
+          ? [{ clinicDate: appointment?.clinicDate, note: appointment.notes }]
+          : [];
+    const nextFormatted = formatReceptionNotesForNb(fallbackNotes);
+
+    setExamData((prev) => {
+      const currentNb = String(prev.nb || '').trim();
+      const prevSnap = String(prev.nbAutoSnapshot || '').trim();
+      const shouldSyncNb = !currentNb || currentNb === prevSnap;
+
+      if (shouldSyncNb) {
+        if (prev.nb === nextFormatted && prev.nbAutoSnapshot === nextFormatted) {
+          return prev;
+        }
+        return {
+          ...prev,
+          nb: nextFormatted,
+          nbAutoSnapshot: nextFormatted,
+        };
+      }
+
+      return prev.nbAutoSnapshot === nextFormatted
+        ? prev
+        : { ...prev, nbAutoSnapshot: nextFormatted };
+    });
+  }, [receptionNotes, appointment?.notes, appointment?.clinicDate]);
 
   // تحديث عنوان نافذة البرنامج والـ Header العلوي باسم المريض لسهولة التنقل بين النوافذ
   useEffect(() => {

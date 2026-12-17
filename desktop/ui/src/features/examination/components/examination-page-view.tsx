@@ -73,6 +73,9 @@ async function ExaminationContent({ params }: ExaminationPageViewProps) {
   const patient = rawPayload.patient || appointment?.patient;
   const doctor = rawPayload.doctor || appointment?.doctor;
   const visit = rawPayload.visit || appointment?.visit;
+  const receptionNotes = Array.isArray(rawPayload.receptionNotes)
+    ? rawPayload.receptionNotes
+    : [];
 
   return (
     <EntExaminationForm
@@ -80,6 +83,7 @@ async function ExaminationContent({ params }: ExaminationPageViewProps) {
       patient={patient}
       doctor={doctor}
       visit={visit}
+      receptionNotes={receptionNotes}
     />
   );
 }

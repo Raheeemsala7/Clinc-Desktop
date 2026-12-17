@@ -37,6 +37,7 @@ const FontScaleContext = React.createContext<number>(100);
 function PaperTextarea({
   value,
   onChange,
+  onFocus,
   className = '',
   placeholder = '',
   rows = 1,
@@ -45,6 +46,7 @@ function PaperTextarea({
 }: {
   value?: string;
   onChange?: (val: string) => void;
+  onFocus?: () => void;
   className?: string;
   placeholder?: string;
   rows?: number;
@@ -84,6 +86,7 @@ function PaperTextarea({
       value={value || ''}
       readOnly={readOnly}
       placeholder={readOnly ? '' : placeholder}
+      onFocus={onFocus}
       onChange={(e) => {
         onChange?.(e.target.value);
         e.target.style.height = 'auto';
@@ -425,15 +428,85 @@ export function EntPaperSheet({
     return `${n}th Visit:`;
   };
 
+  const getTodayVisitDate = () => {
+    const iso = getClinicTodayDate();
+    const [yyyy, mm, dd] = iso.split('-');
+    return dd && mm && yyyy ? `${dd}/${mm}/${yyyy}` : iso;
+  };
+
+  const manuallyClearedVisitDateIdsRef = React.useRef<Set<string>>(new Set());
+
   const visitsList = examData.additionalVisits && examData.additionalVisits.length > 0
     ? examData.additionalVisits
     : [
         { id: 'v2', visitNumber: 2, label: '2nd Visit:', date: '', notes: examData.secondVisitNotes || '' },
       ];
 
+  useEffect(() => {
+    if (isPrintOnly) return;
+    let changed = false;
+    const todayStr = getTodayVisitDate();
+    const updated = visitsList.map((v, i) => {
+      const visitKey = String(v.id || `idx_${i}`);
+      const hasNotes = String(v.notes || '').trim().length > 0;
+      const hasDate = String(v.date || '').trim().length > 0;
+      if (hasNotes && !hasDate && !manuallyClearedVisitDateIdsRef.current.has(visitKey)) {
+        changed = true;
+        return { ...v, date: todayStr };
+      }
+      return v;
+    });
+    if (changed) {
+      onChange((prev) => ({
+        ...prev,
+        additionalVisits: updated,
+        secondVisitNotes: updated[0]?.notes || '',
+        thirdVisitNotes: updated[1]?.notes || '',
+      }));
+    }
+  }, [isPrintOnly, examData.additionalVisits, examData.secondVisitNotes]);
+
+  const ensureVisitDate = (index: number) => {
+    const currentItem = visitsList[index];
+    if (!currentItem) return;
+    const visitKey = String(currentItem.id || `idx_${index}`);
+    if (String(currentItem.date || '').trim()) return;
+    if (manuallyClearedVisitDateIdsRef.current.has(visitKey)) return;
+
+    const updated = [...visitsList];
+    updated[index] = { ...currentItem, date: getTodayVisitDate() };
+    onChange((prev) => ({
+      ...prev,
+      additionalVisits: updated,
+      secondVisitNotes: updated[0]?.notes || '',
+      thirdVisitNotes: updated[1]?.notes || '',
+    }));
+  };
+
   const updateVisit = (index: number, field: 'date' | 'notes', val: string) => {
     const updated = [...visitsList];
-    updated[index] = { ...updated[index], [field]: val };
+    const currentItem = updated[index];
+    const visitKey = String(currentItem?.id || `idx_${index}`);
+
+    if (field === 'date') {
+      if (val.trim() === '') {
+        manuallyClearedVisitDateIdsRef.current.add(visitKey);
+      } else {
+        manuallyClearedVisitDateIdsRef.current.delete(visitKey);
+      }
+    }
+
+    const shouldAutoFillDate =
+      field === 'notes' &&
+      val.trim().length > 0 &&
+      !String(currentItem?.date || '').trim() &&
+      !manuallyClearedVisitDateIdsRef.current.has(visitKey);
+
+    updated[index] = {
+      ...currentItem,
+      [field]: val,
+      ...(shouldAutoFillDate ? { date: getTodayVisitDate() } : {}),
+    };
     onChange((prev) => ({
       ...prev,
       additionalVisits: updated,
@@ -443,18 +516,32 @@ export function EntPaperSheet({
   };
 
   const addVisit = () => {
-    const nextNum = visitsList.length + 2;
+    const todayStr = getTodayVisitDate();
+    const baseList = visitsList.map((v, i) => {
+      const visitKey = String(v.id || `idx_${i}`);
+      if (
+        String(v.notes || '').trim().length > 0 &&
+        !String(v.date || '').trim() &&
+        !manuallyClearedVisitDateIdsRef.current.has(visitKey)
+      ) {
+        return { ...v, date: todayStr };
+      }
+      return v;
+    });
+    const nextNum = baseList.length + 2;
     const newVisit = {
       id: 'v_' + Date.now(),
       visitNumber: nextNum,
       label: getOrdinalLabel(nextNum),
-      date: '',
+      date: todayStr,
       notes: '',
     };
-    const updated = [...visitsList, newVisit];
+    const updated = [...baseList, newVisit];
     onChange((prev) => ({
       ...prev,
       additionalVisits: updated,
+      secondVisitNotes: updated[0]?.notes || '',
+      thirdVisitNotes: updated[1]?.notes || '',
     }));
   };
 
@@ -742,6 +829,25 @@ export function EntPaperSheet({
               {patient?.phone || '............'}
             </span>
           </div>
+        </div>
+
+        {/* NB (ملاحظات الاستقبال المجمعة عند الحجز) */}
+        <div
+          id="section-nb"
+          className={`space-y-1 pt-1 scroll-mt-24 transition-all duration-300 ${
+            !(examData.nb || '').trim() ? 'print:hidden' : ''
+          }`}
+        >
+          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+            NB:
+          </span>
+          <PaperTextarea
+            rows={1}
+            value={examData.nb || ''}
+            readOnly={isPrintOnly}
+            onChange={(val) => setField('nb', val)}
+            placeholder="ملاحظات الاستقبال عند الحجز (تتجمع تلقائياً)..."
+          />
         </div>
 
         {/* Complaint (الشكوى الرئيسية) */}
@@ -1478,7 +1584,7 @@ export function EntPaperSheet({
               )}
             </div>
 
-            <div className={`grid grid-cols-1 ${visitsList.length > 1 ? 'sm:grid-cols-2' : ''} gap-x-4 gap-y-3`}>
+            <div className="grid grid-cols-1 gap-y-3">
               {visitsList.map((visit, idx) => (
                 <div key={visit.id || idx} className="space-y-1 border-b border-dotted border-slate-300 pb-2">
                   <div className="flex items-baseline justify-between gap-1">
@@ -1509,9 +1615,10 @@ export function EntPaperSheet({
                   <PaperTextarea
                     rows={1}
                     value={visit.notes || ''}
+                    onFocus={() => ensureVisitDate(idx)}
                     onChange={(val) => updateVisit(idx, 'notes', val)}
                     placeholder="ملاحظات الزيارة والعلاج..."
-                    className="text-[11px]"
+                    className="text-[12px]"
                   />
                 </div>
               ))}

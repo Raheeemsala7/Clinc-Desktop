@@ -509,6 +509,7 @@ export class PatientsService {
       id: string;
       content: string;
       date: string;
+      clinicDate?: string;
       authorRole: string;
       authorName: string;
     }> = [];
@@ -531,6 +532,7 @@ export class PatientsService {
           id: appt.id,
           content: appt.notes,
           date: appt.createdAt ? appt.createdAt.toISOString() : appt.clinicDate,
+          clinicDate: appt.clinicDate || (appt.createdAt ? appt.createdAt.toISOString().slice(0, 10) : ''),
           authorRole: 'RECEPTION',
           authorName: 'الاستقبال',
         });

@@ -127,6 +127,8 @@ export interface EntExaminationData {
   smokingIndex?: string;
 
   // 2. Complaint & Illness History
+  nb?: string;
+  nbAutoSnapshot?: string;
   complaint?: string;
   historyOfPresentIllness?: string;
 
