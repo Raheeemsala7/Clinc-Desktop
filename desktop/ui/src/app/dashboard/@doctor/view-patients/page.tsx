@@ -37,7 +37,7 @@ export default async function DoctorViewPatientsPage({ searchParams }: PatientsP
       {/* 2. جدول المرضى كـ Server Component مع معالجة الأخطاء والـ Suspense وتمرير searchParams كـ Promise */}
       <ErrorBoundary errorComponent={TablePatientsError}>
         <Suspense fallback={<TablePatientsSkeleton />}>
-          <TablePatientsReception searchParams={searchParams} />
+          <TablePatientsReception searchParams={searchParams} showAll isDoctorView />
         </Suspense>
       </ErrorBoundary>
     </div>

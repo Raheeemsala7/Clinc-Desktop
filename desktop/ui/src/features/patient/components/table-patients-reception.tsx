@@ -7,6 +7,8 @@ import { TablePatientsRowActions } from './table-patients-row-actions';
 
 interface TablePatientsReceptionProps {
   searchParams?: Promise<GetPatientsParams> | GetPatientsParams;
+  showAll?: boolean;
+  isDoctorView?: boolean;
 }
 
 /**
@@ -38,11 +40,15 @@ function getFirstLetter(name: string, fallback: string): string {
 /**
  * جدول عرض المرضى لشاشة الاستقبال (Server Component)
  */
-export async function TablePatientsReception({ searchParams }: TablePatientsReceptionProps = {}) {
+export async function TablePatientsReception({
+  searchParams,
+  showAll = false,
+  isDoctorView = false,
+}: TablePatientsReceptionProps = {}) {
   const { dir, tr } = await getServerLocaleInfo();
   const resolvedParams = searchParams ? await Promise.resolve(searchParams) : {};
-  const page = Number(resolvedParams.page || 1);
-  const pageSize = 10;
+  const page = showAll ? 1 : Number(resolvedParams.page || 1);
+  const pageSize = showAll ? 'all' : 10;
 
   const response = await getPatientsListApi({
     q: resolvedParams.q,
@@ -54,16 +60,16 @@ export async function TablePatientsReception({ searchParams }: TablePatientsRece
   const patients = response.payload || [];
   const meta = response.meta || {
     page: 1,
-    pageSize: 10,
+    pageSize: showAll ? Math.max(1, patients.length) : 10,
     total: patients.length,
-    totalPages: Math.ceil(patients.length / pageSize) || 1,
+    totalPages: showAll ? 1 : Math.ceil(patients.length / 10) || 1,
     hasNext: false,
     hasPrevious: false,
   };
 
   const total = meta.total || patients.length;
-  const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const endItem = Math.min(page * pageSize, total);
+  const startItem = total === 0 ? 0 : showAll ? 1 : (page - 1) * 10 + 1;
+  const endItem = showAll ? total : Math.min(page * 10, total);
 
   // في حالة عدم وجود مرضى
   if (patients.length === 0) {
@@ -108,6 +114,20 @@ export async function TablePatientsReception({ searchParams }: TablePatientsRece
 
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden select-none" dir={dir}>
+      <div className="px-6 py-3.5 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2 font-bold text-[#074C3A]">
+          <Users className="w-4 h-4 text-[#0B7B5E]" />
+          <span>{tr('إجمالي المرضى', 'Total Patients')}:</span>
+          <span className="px-2 py-0.5 rounded-full bg-[#E3F5EE] text-[#0B7B5E] font-black font-mono">
+            {total}
+          </span>
+        </div>
+        {showAll && (
+          <span className="text-[11px] font-bold text-slate-400">
+            {tr('عرض جميع المرضى في صفحة واحدة', 'Showing all patients on one page')}
+          </span>
+        )}
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-start border-collapse text-sm">
           <thead>
@@ -137,9 +157,18 @@ export async function TablePatientsReception({ searchParams }: TablePatientsRece
                         {getFirstLetter(patient.fullName, tr('م', 'P'))}
                       </div>
                       <div className="space-y-0.5">
-                        <h4 className="font-black text-[#074C3A] text-sm group-hover:text-[#0B7B5E] transition-colors">
+                        <Link
+                          href={
+                            isDoctorView
+                              ? `/dashboard/view-patients/${patient.id}`
+                              : `/dashboard/patients/${patient.id}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-black text-[#074C3A] text-sm group-hover:text-[#0B7B5E] hover:underline underline-offset-2 transition-colors block"
+                        >
                           {patient.fullName}
-                        </h4>
+                        </Link>
                         <div className="text-xs text-slate-400 font-sans flex items-center gap-1.5 justify-start">
                           <span>{
                             (patient as any).ageMonths
@@ -206,7 +235,9 @@ export async function TablePatientsReception({ searchParams }: TablePatientsRece
       <div className="p-4 sm:p-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 font-bold bg-white">
         {/* عدد السجلات */}
         <div className="text-start">
-          {tr(`عرض ${startItem}–${endItem} من [${total}]`, `Showing ${startItem}–${endItem} of ${total}`)}
+          {showAll
+            ? tr(`عرض جميع المرضى (${total})`, `Showing all patients (${total})`)
+            : tr(`عرض ${startItem}–${endItem} من [${total}]`, `Showing ${startItem}–${endItem} of ${total}`)}
         </div>
 
         {/* أزرار الصفحات */}

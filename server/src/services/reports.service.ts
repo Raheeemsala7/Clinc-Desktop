@@ -233,8 +233,12 @@ export class ReportsService {
     let totalPaid = 0;
     let totalRemaining = 0;
     let freeCount = 0;
+    let zeroFeeCount = 0;
 
-    const typeBreakdown: Record<string, { count: number; totalFees: number; totalPaid: number }> = {};
+    const typeBreakdown: Record<
+      string,
+      { count: number; totalFees: number; totalPaid: number; freeCount: number }
+    > = {};
 
     const items = appointments.map((appt: any) => {
       const p = patientMap.get(String(appt.patientId));
@@ -250,16 +254,23 @@ export class ReportsService {
       totalFees += fee;
       totalPaid += paid;
       totalRemaining += remaining;
-      if (isExempt) freeCount++;
+      if (isExempt) {
+        freeCount++;
+      } else if (fee === 0 && paid === 0) {
+        zeroFeeCount++;
+      }
       if (appt.status === 'COMPLETED' || appt.status === 'PENDING_CHECKOUT') completedVisits++;
 
       const typeKey = appt.type || 'EXAMINATION';
       if (!typeBreakdown[typeKey]) {
-        typeBreakdown[typeKey] = { count: 0, totalFees: 0, totalPaid: 0 };
+        typeBreakdown[typeKey] = { count: 0, totalFees: 0, totalPaid: 0, freeCount: 0 };
       }
       typeBreakdown[typeKey].count++;
       typeBreakdown[typeKey].totalFees += fee;
       typeBreakdown[typeKey].totalPaid += paid;
+      if (isExempt) {
+        typeBreakdown[typeKey].freeCount++;
+      }
 
       const docName = doctorMap.get(String(appt.doctorId)) || 'طبيب العيادة';
 
@@ -306,6 +317,7 @@ export class ReportsService {
         totalPaid,
         totalRemaining,
         freeCount,
+        zeroFeeCount,
         collectionRate: totalFees > 0 ? Math.round((totalPaid / totalFees) * 100) : 100,
       },
       typeBreakdown,

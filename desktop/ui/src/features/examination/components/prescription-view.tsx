@@ -61,6 +61,7 @@ import {
 import { RxLayout, DEFAULT_RX_LAYOUT } from '../hooks/use-prescription-layout';
 import { usePrescriptionLayout as usePrescriptionLayoutHook } from '../hooks/use-prescription-layout';
 import { PrescriptionLayoutPanel } from './prescription-layout-panel';
+import { getClinicTodayDate } from '@/shared/utils/clinic-date';
 
 export interface SavedDrugItem {
   id?: string;
@@ -567,6 +568,38 @@ export function PrescriptionView({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  const updateFollowUpDate = (nextVal: string) => {
+    onChange((prev) => ({ ...prev, followUpDate: nextVal }));
+  };
+
+  const computeFollowUpDate = (daysOffset: number, monthsOffset = 0): string => {
+    const d = new Date(`${getClinicTodayDate()}T12:00:00Z`);
+    if (monthsOffset > 0) d.setUTCMonth(d.getUTCMonth() + monthsOffset);
+    if (daysOffset > 0) d.setUTCDate(d.getUTCDate() + daysOffset);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return `${dd}/${mm}/${yyyy}`;
+  };
+
+  const nextVisitPresets = [
+    { id: '3d', label: tr('بعد 3 أيام', 'In 3 days'), date: computeFollowUpDate(3) },
+    { id: '5d', label: tr('بعد 5 أيام', 'In 5 days'), date: computeFollowUpDate(5) },
+    { id: '1w', label: tr('بعد أسبوع', 'In 1 week'), date: computeFollowUpDate(7) },
+    { id: '10d', label: tr('بعد 10 أيام', 'In 10 days'), date: computeFollowUpDate(10) },
+    { id: '2w', label: tr('بعد أسبوعين', 'In 2 weeks'), date: computeFollowUpDate(14) },
+    { id: '3w', label: tr('بعد 3 أسابيع', 'In 3 weeks'), date: computeFollowUpDate(21) },
+    { id: '1m', label: tr('بعد شهر', 'In 1 month'), date: computeFollowUpDate(0, 1) },
+  ];
+
+  const followUpPickerIso = (() => {
+    const raw = String(examData.followUpDate || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return '';
+  })();
 
   const handleDeleteForm = async (id: string, label: string) => {
     const confirmed = await appConfirm(
@@ -2006,6 +2039,88 @@ export function PrescriptionView({
             })}
           </div>
         </div>
+
+        {/* تاريخ الزيارة القادمة للمريض باختيارات جاهزة سريعة */}
+        <div className="pt-4 border-t border-slate-100 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-[#0B7B5E]" />
+              <div>
+                <h4 className="font-black text-sm text-[#074C3A]">
+                  {tr('تاريخ الزيارة القادمة (Next Visit)', 'Next Visit / Follow-up Date')}
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  {tr(
+                    'اختر مدة الزيارة ليتم حساب التاريخ تلقائياً وطباعته في أسفل الروشتة',
+                    'Choose a quick interval to calculate the date automatically and print it on the prescription'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {examData.followUpDate && examData.followUpDate.trim() && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E3F5EE] text-[#074C3A] border border-emerald-200 text-xs font-black self-start sm:self-auto">
+                <span>{tr('الزيارة القادمة:', 'Next visit:')}</span>
+                <span dir="ltr" className="font-mono">{examData.followUpDate.trim()}</span>
+                <button
+                  type="button"
+                  onClick={() => updateFollowUpDate('')}
+                  className="text-slate-500 hover:text-rose-600 cursor-pointer"
+                  title={tr('مسح التاريخ', 'Clear date')}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            {nextVisitPresets.map((preset) => {
+              const isSelected = String(examData.followUpDate || '').trim() === preset.date;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.date}
+                  onClick={() => updateFollowUpDate(preset.date)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${
+                    isSelected
+                      ? 'bg-[#074C3A] text-white border-[#074C3A] shadow-xs'
+                      : 'bg-slate-50 hover:bg-[#E3F5EE] text-[#074C3A] border-slate-200 hover:border-[#0B7B5E]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <input
+              type="text"
+              dir="auto"
+              value={examData.followUpDate || ''}
+              onChange={(e) => updateFollowUpDate(e.target.value)}
+              placeholder={tr('أو اكتب التاريخ يدوياً مثل: 27/12/2026', 'Or type date manually e.g. 27/12/2026')}
+              className="flex-1 h-10 px-3.5 rounded-xl border border-slate-200 bg-white font-bold text-sm text-black placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:border-[#0B7B5E] focus:ring-1 focus:ring-[#0B7B5E]"
+            />
+            <input
+              type="date"
+              value={followUpPickerIso}
+              onChange={(e) => {
+                const iso = e.target.value;
+                if (!iso) {
+                  updateFollowUpDate('');
+                  return;
+                }
+                const [y, m, d] = iso.split('-');
+                updateFollowUpDate(y && m && d ? `${d}/${m}/${y}` : iso);
+              }}
+              className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs font-bold text-[#074C3A] focus:outline-none focus:border-[#0B7B5E] cursor-pointer"
+              title={tr('اختر التاريخ من التقويم', 'Pick date from calendar')}
+            />
+          </div>
+        </div>
       </div>
 
       {/* 5. شريط الإجراءات السفلي */}
@@ -3145,6 +3260,23 @@ export function PrintablePrescriptionSlip({
                   <p className="text-black font-bold whitespace-pre-line leading-5 text-[12px]">
                     {examData.treatmentNotes}
                   </p>
+                </div>
+              )}
+
+              {/* موعد الزيارة القادمة في أسفل الروشتة عند تحديده */}
+              {isLastPage && examData.followUpDate && examData.followUpDate.trim() && (
+                <div
+                  dir="rtl"
+                  style={{
+                    paddingRight: '2cm',
+                    zoom: fontScale && fontScale !== 100 ? `${fontScale}%` : undefined,
+                  }}
+                  className="mt-2.5 pt-2 border-t border-dotted border-black/60 text-[12.5px] text-right font-bold flex items-center gap-2"
+                >
+                  <span className="font-black text-black">موعد الزيارة القادمة:</span>
+                  <span dir="ltr" className="font-black font-mono text-black underline underline-offset-4">
+                    {examData.followUpDate.trim()}
+                  </span>
                 </div>
               )}
             </div>

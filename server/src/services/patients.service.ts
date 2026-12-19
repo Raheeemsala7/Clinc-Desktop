@@ -138,9 +138,10 @@ export class PatientsService {
     pageSizeQuery?: string,
     filterType = 'all',
   ) {
+    const showAll = String(pageSizeQuery || '').toLowerCase() === 'all';
     const { skip, take, page, pageSize } = parsePagination({
-      page: pageQuery,
-      pageSize: pageSizeQuery,
+      page: showAll ? 1 : pageQuery,
+      pageSize: showAll ? 100 : pageSizeQuery,
     });
 
     const filter: any = { deletedAt: null };
@@ -177,13 +178,18 @@ export class PatientsService {
       ];
     }
 
-    const [patients, total] = await Promise.all([
-      Patient.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(take),
-      Patient.countDocuments(filter),
-    ]);
+    const [patients, total] = showAll
+      ? await (async () => {
+          const allPatients = await Patient.find(filter).sort({ createdAt: -1 });
+          return [allPatients, allPatients.length] as const;
+        })()
+      : await Promise.all([
+          Patient.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(take),
+          Patient.countDocuments(filter),
+        ]);
 
     // حساب عدد الزيارات وتاريخ آخر زيارة لكل مريض في الصفحة الحالية
     const patientIds = patients.map((p) => p.id);
@@ -216,7 +222,12 @@ export class PatientsService {
       };
     });
 
-    return buildPaginatedResult(formatted, total, page, pageSize);
+    return buildPaginatedResult(
+      formatted,
+      total,
+      showAll ? 1 : page,
+      showAll ? Math.max(1, total) : pageSize,
+    );
   }
 
   static async getPatientById(id: string, actorRole = '') {
@@ -319,9 +330,10 @@ export class PatientsService {
   }
 
   static async getPatientHistory(patientId: string, pageQuery?: string, pageSizeQuery?: string) {
+    const showAll = String(pageSizeQuery || '').toLowerCase() === 'all';
     const { skip, take, page, pageSize } = parsePagination({
-      page: pageQuery,
-      pageSize: pageSizeQuery,
+      page: showAll ? 1 : pageQuery,
+      pageSize: showAll ? 100 : pageSizeQuery,
     });
 
     const patient = await Patient.findOne({ _id: patientId, deletedAt: null });

@@ -13,7 +13,7 @@ interface PatientsSearchFilterBarProps {
   totalCount?: number;
 }
 
-export function PatientsSearchFilterBar({ totalCount = 0 }: PatientsSearchFilterBarProps) {
+export function PatientsSearchFilterBar({ totalCount }: PatientsSearchFilterBarProps) {
   const t = useTranslations('Patients');
   const { tr } = useAppLocale();
   const router = useRouter();
@@ -95,9 +95,11 @@ export function PatientsSearchFilterBar({ totalCount = 0 }: PatientsSearchFilter
             <h2 className="text-2xl sm:text-3xl font-black text-[#074C3A] tracking-tight">
               {t('title')}
             </h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E3F5EE] text-[#0B7B5E] text-xs font-black border border-[#D0E5DC] font-sans">
-              {totalCount}
-            </span>
+            {typeof totalCount === 'number' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#E3F5EE] text-[#0B7B5E] text-xs font-black border border-[#D0E5DC] font-sans">
+                {totalCount}
+              </span>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
             {t('subtitle')}

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   DollarSign,
   Calendar,
-  CheckCircle2,
   Clock,
   ArrowUpRight,
   RefreshCw,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { openInNewWindow } from '@/shared/utils/open-window';
 
 interface ConsultationItem {
   id: string;
@@ -60,9 +60,13 @@ interface RevenueData {
     totalPaid: number;
     totalRemaining: number;
     freeCount: number;
+    zeroFeeCount?: number;
     collectionRate: number;
   };
-  typeBreakdown: Record<string, { count: number; totalFees: number; totalPaid: number }>;
+  typeBreakdown: Record<
+    string,
+    { count: number; totalFees: number; totalPaid: number; freeCount?: number }
+  >;
   consultations: ConsultationItem[];
 }
 
@@ -246,6 +250,66 @@ export function DoctorRevenueView() {
   });
 
   const currencyLabel = tr('ج.م', 'EGP');
+
+  /**
+   * شارة حالة السداد بنفس ألوان شاشة كشوفات اليوم:
+   * بنفسجي للمعفى/المجاني، أخضر للمسدد بالكامل، أصفر للدفع الجزئي، أحمر لغير المدفوع.
+   */
+  const renderPaymentStatusBadge = (item: ConsultationItem) => {
+    if (item.isExempt) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-200 text-[10px] font-black whitespace-nowrap">
+          {tr('🟣 معفى / مجاني', '🟣 Exempt / Free')}
+        </span>
+      );
+    }
+    if (item.remainingAmount === 0 && item.fee > 0) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black whitespace-nowrap">
+          {tr('🟢 مدفوع كامل ✓', '🟢 Paid ✓')}
+        </span>
+      );
+    }
+    if (item.paidAmount > 0) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-black whitespace-nowrap">
+          {tr('🟡 دفع جزئي', '🟡 Partial')}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-black whitespace-nowrap">
+        {tr('🔴 غير مدفوع', '🔴 Unpaid')}
+      </span>
+    );
+  };
+
+  /**
+   * اسم المريض كرابط يفتح الملف الطبي للمريض في نافذة جديدة مستقلة عند الضغط عليه.
+   */
+  const renderPatientNameLink = (item: ConsultationItem, className: string) => {
+    if (!item.patientId) {
+      return <span className={className}>{item.patientName}</span>;
+    }
+    const profileUrl = `/dashboard/view-patients/${item.patientId}`;
+    return (
+      <Link
+        href={profileUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openInNewWindow(profileUrl, item.patientName);
+        }}
+        title={tr('فتح ملف المريض في نافذة جديدة', 'Open patient file in new window')}
+        className={`${className} hover:text-[#0B7B5E] hover:underline underline-offset-2 inline-flex items-center gap-1 cursor-pointer transition-colors group`}
+      >
+        <span>{item.patientName}</span>
+        <ArrowUpRight className="w-3.5 h-3.5 text-[#0B7B5E] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+      </Link>
+    );
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto" dir={dir}>
@@ -529,7 +593,7 @@ export function DoctorRevenueView() {
             <span className="text-xs font-bold text-slate-500">
               {tr('المتبقي غير المحصل', 'Remaining Uncollected')}
             </span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
               <Clock className="w-4 h-4" />
             </div>
           </div>
@@ -538,23 +602,36 @@ export function DoctorRevenueView() {
             <span className="text-xs font-sans font-bold">{currencyLabel}</span>
           </div>
           <p className="text-[11px] text-slate-400 font-medium">
-            {tr(
-              `${data?.summary?.freeCount ?? 0} حالات كشف مجاني / معفى`,
-              `${data?.summary?.freeCount ?? 0} free / exempt consultations`
-            )}
+            {tr('مبالغ متبقية على المرضى', 'Outstanding patient balances')}
           </p>
         </div>
       </div>
 
-      {/* 4. تفصيل الكشوفات بحسب نوع الخدمة */}
+      {/* 4. تفصيل الكشوفات بحسب نوع الخدمة + إبراز الكشوفات المجانية */}
       {data?.typeBreakdown && Object.keys(data.typeBreakdown).length > 0 && (
         <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-3">
-          <h3 className="text-sm font-black text-[#074C3A] flex items-center gap-2">
-            <BadgePercent className="w-4 h-4 text-[#0B7B5E]" />
-            <span>{tr('توزيع الكشوفات والتحصيل بحسب نوع الحجز:', 'Breakdown by Appointment Type:')}</span>
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-[#074C3A] flex items-center gap-2">
+              <BadgePercent className="w-4 h-4 text-[#0B7B5E]" />
+              <span>{tr('توزيع الكشوفات والتحصيل بحسب نوع الحجز:', 'Breakdown by Appointment Type:')}</span>
+            </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStatusFilter((curr) => (curr === 'EXEMPT' ? 'ALL' : 'EXEMPT'))}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black border transition-all cursor-pointer ${
+                statusFilter === 'EXEMPT'
+                  ? 'bg-purple-700 text-white border-purple-700 shadow-xs'
+                  : 'bg-purple-100/80 text-purple-900 border-purple-200 hover:bg-purple-100'
+              }`}
+            >
+              <span>{tr('🟣 كشف مجاني / معفى:', '🟣 Free / Exempt:')}</span>
+              <span className="font-mono">{data?.summary?.freeCount ?? 0}</span>
+              <span>{tr('حالة', 'cases')}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
             {Object.entries(data.typeBreakdown).map(([typeKey, stats]) => (
               <div
                 key={typeKey}
@@ -569,11 +646,42 @@ export function DoctorRevenueView() {
                     {tr('حالة', 'cases')}
                   </span>
                 </div>
-                <div className="text-[11px] font-mono font-bold text-[#0B7B5E]">
-                  {stats.totalPaid.toLocaleString()} {currencyLabel}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-mono font-bold text-[#0B7B5E]">
+                    {stats.totalPaid.toLocaleString()} {currencyLabel}
+                  </span>
+                  {(stats.freeCount ?? 0) > 0 && (
+                    <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-purple-100 text-purple-900 border border-purple-200 whitespace-nowrap">
+                      {stats.freeCount} {tr('مجاني', 'free')}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
+
+            {/* بطاقة كشف مجاني / معفى مباشرة بجانب أنواع الكشوفات */}
+            <button
+              type="button"
+              onClick={() => setStatusFilter((curr) => (curr === 'EXEMPT' ? 'ALL' : 'EXEMPT'))}
+              className={`text-start p-3 rounded-2xl border text-xs space-y-1 transition-all cursor-pointer ${
+                statusFilter === 'EXEMPT'
+                  ? 'bg-purple-100 border-purple-400 ring-2 ring-purple-300/70'
+                  : 'bg-purple-50/80 border-purple-200 hover:bg-purple-100/70'
+              }`}
+            >
+              <span className="font-black text-purple-900 block leading-tight">
+                {tr('🟣 كشف مجاني / معفى', '🟣 Free / Exempt')}
+              </span>
+              <div className="text-base font-black text-purple-900 font-mono">
+                {data?.summary?.freeCount ?? 0}{' '}
+                <span className="text-[10px] font-sans font-normal text-purple-700">
+                  {tr('حالة', 'cases')}
+                </span>
+              </div>
+              <div className="text-[11px] font-mono font-bold text-purple-700">
+                0 {currencyLabel}
+              </div>
+            </button>
           </div>
         </div>
       )}
@@ -663,9 +771,7 @@ export function DoctorRevenueView() {
                         #{idx + 1}
                       </span>
                       <div>
-                        <div className="font-black text-sm text-[#074C3A]">
-                          {c.patientName}
-                        </div>
+                        {renderPatientNameLink(c, 'font-black text-sm text-[#074C3A]')}
                         <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
                           {c.fileNumber && (
                             <span>
@@ -678,25 +784,7 @@ export function DoctorRevenueView() {
                         </div>
                       </div>
                     </div>
-                    <div>
-                      {c.isExempt ? (
-                        <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black">
-                          {tr('معفى', 'Exempt')}
-                        </span>
-                      ) : c.remainingAmount === 0 && c.fee > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black">
-                          {tr('مدفوع كامل ✓', 'Paid ✓')}
-                        </span>
-                      ) : c.paidAmount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black">
-                          {tr('دفع جزئي', 'Partial')}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black">
-                          {tr('غير مدفوع', 'Unpaid')}
-                        </span>
-                      )}
-                    </div>
+                    <div>{renderPaymentStatusBadge(c)}</div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[11px] bg-white p-2.5 rounded-xl border border-slate-100">
@@ -710,26 +798,12 @@ export function DoctorRevenueView() {
                       <span className="text-slate-400 block">{tr('نوع الكشف:', 'Type:')}</span>
                       <strong className="text-slate-700">{formatTypeName(c.type)}</strong>
                     </div>
-                    <div>
+                    <div className="col-span-2">
                       <span className="text-slate-400 block">
                         {tr('التاريخ والوقت:', 'Date & Time:')}
                       </span>
                       <strong className="text-slate-700 font-mono">
                         {c.clinicDate} {c.startTime ? `(${c.startTime})` : ''}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block">
-                        {tr('حالة الكشف:', 'Exam Status:')}
-                      </span>
-                      <strong
-                        className={c.status === 'COMPLETED' ? 'text-emerald-700' : 'text-slate-700'}
-                      >
-                        {c.status === 'COMPLETED'
-                          ? tr('تم الكشف', 'Completed')
-                          : c.status === 'IN_PROGRESS'
-                          ? tr('جاري الفحص', 'In Progress')
-                          : tr('في الانتظار', 'Waiting')}
                       </strong>
                     </div>
                   </div>
@@ -786,7 +860,6 @@ export function DoctorRevenueView() {
                     <th className="py-3 px-3">{tr('الطبيب المعالج', 'Doctor')}</th>
                     <th className="py-3 px-3">{tr('التاريخ والوقت', 'Date & Time')}</th>
                     <th className="py-3 px-3">{tr('نوع الكشف', 'Type')}</th>
-                    <th className="py-3 px-3">{tr('حالة الكشف', 'Status')}</th>
                     <th className="py-3 px-3">{tr('قيمة الكشف', 'Fee')}</th>
                     <th className="py-3 px-3">{tr('المدفوع', 'Paid')}</th>
                     <th className="py-3 px-3">{tr('المتبقي', 'Remaining')}</th>
@@ -801,10 +874,8 @@ export function DoctorRevenueView() {
                         {idx + 1}
                       </td>
                       <td className="py-3 px-3">
-                        <span className="font-black text-sm text-[#074C3A] block">
-                          {c.patientName}
-                        </span>
-                        <span className="text-[11px] text-slate-400 font-mono" dir="ltr">
+                        {renderPatientNameLink(c, 'font-black text-sm text-[#074C3A]')}
+                        <span className="text-[11px] text-slate-400 font-mono block" dir="ltr">
                           {c.patientPhone ||
                             (c.fileNumber ? `${tr('ملف:', 'File:')} ${c.fileNumber}` : '—')}
                         </span>
@@ -831,23 +902,6 @@ export function DoctorRevenueView() {
                           {formatTypeName(c.type)}
                         </span>
                       </td>
-                      <td className="py-3 px-3">
-                        {c.status === 'COMPLETED' ? (
-                          <span className="text-emerald-700 font-bold flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{tr('تم الكشف', 'Completed')}</span>
-                          </span>
-                        ) : c.status === 'IN_PROGRESS' ? (
-                          <span className="text-amber-600 font-bold flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{tr('جاري الفحص', 'In Progress')}</span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 font-medium">
-                            {tr('في الانتظار', 'Waiting')}
-                          </span>
-                        )}
-                      </td>
                       <td className="py-3 px-3 font-mono font-bold text-slate-700">
                         {c.fee} {currencyLabel}
                       </td>
@@ -858,23 +912,7 @@ export function DoctorRevenueView() {
                         {c.remainingAmount > 0 ? `${c.remainingAmount} ${currencyLabel}` : '—'}
                       </td>
                       <td className="py-3 px-3 text-center">
-                        {c.isExempt ? (
-                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black">
-                            {tr('معفى / مجاني', 'Exempt / Free')}
-                          </span>
-                        ) : c.remainingAmount === 0 && c.fee > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black">
-                            {tr('مدفوع كامل ✓', 'Paid ✓')}
-                          </span>
-                        ) : c.paidAmount > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black">
-                            {tr('دفع جزئي', 'Partial')}
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black">
-                            {tr('غير مدفوع', 'Unpaid')}
-                          </span>
-                        )}
+                        {renderPaymentStatusBadge(c)}
                       </td>
                       <td className="py-3 px-3 text-center">
                         <Link
