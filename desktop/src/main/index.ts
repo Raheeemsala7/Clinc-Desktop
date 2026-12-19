@@ -491,11 +491,32 @@ function attachWindowHelpers(win: BrowserWindow) {
     return { action: 'allow' };
   });
 
+  // الحفاظ على تركيز لوحة المفاتيح داخل الحقول عند استعادة النافذة أو عودة التركيز لها في Windows
+  const restoreWebContentsFocus = () => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.focus();
+    }
+  };
+  win.on('focus', restoreWebContentsFocus);
+  win.on('restore', restoreWebContentsFocus);
+  win.on('show', restoreWebContentsFocus);
+
   // تطبيق نفس الاختصارات ومعالج النوافذ على أي نافذة فرعية جديدة والتركيز عليها
   win.webContents.on('did-create-window', (childWin) => {
     attachWindowHelpers(childWin);
     childWin.webContents.on('dom-ready', () => {
-      childWin.focus();
+      if (!childWin.isDestroyed()) {
+        childWin.focus();
+        childWin.webContents.focus();
+      }
+    });
+    childWin.on('closed', () => {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+          mainWindow.focus();
+          mainWindow.webContents.focus();
+        }
+      }, 30);
     });
   });
 }
@@ -520,6 +541,7 @@ async function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      spellcheck: false,
     },
   });
 
@@ -670,6 +692,15 @@ ipcMain.handle('app:open-new-window', async (event, urlOrPath: string, windowTit
 
   await childWin.loadURL(targetUrl);
   childWin.focus();
+  childWin.webContents.focus();
+  childWin.on('closed', () => {
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+        mainWindow.focus();
+        mainWindow.webContents.focus();
+      }
+    }, 30);
+  });
   return true;
 });
 
@@ -684,6 +715,7 @@ ipcMain.handle('app:close-if-secondary-window', async (event) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
+    mainWindow.webContents.focus();
   }
   return true;
 });
@@ -701,9 +733,11 @@ ipcMain.handle('dialog:select-backup-file', async () => {
   return result.filePaths[0];
 });
 
-ipcMain.handle('print:prescription', async (_event, htmlContent: string) => {
+ipcMain.handle('print:prescription', async (event, htmlContent: string) => {
+  const senderWin = BrowserWindow.fromWebContents(event.sender) || mainWindow;
   const printWindow = new BrowserWindow({
     show: false,
+    focusable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -713,15 +747,23 @@ ipcMain.handle('print:prescription', async (_event, htmlContent: string) => {
   await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`);
   return new Promise((resolve) => {
     printWindow.webContents.print({ silent: false, printBackground: true }, (success) => {
-      printWindow.close();
+      if (!printWindow.isDestroyed()) printWindow.close();
+      setTimeout(() => {
+        if (senderWin && !senderWin.isDestroyed()) {
+          senderWin.focus();
+          senderWin.webContents.focus();
+        }
+      }, 30);
       resolve(success);
     });
   });
 });
 
-ipcMain.handle('print:receipt', async (_event, htmlContent: string) => {
+ipcMain.handle('print:receipt', async (event, htmlContent: string) => {
+  const senderWin = BrowserWindow.fromWebContents(event.sender) || mainWindow;
   const printWindow = new BrowserWindow({
     show: false,
+    focusable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -731,7 +773,13 @@ ipcMain.handle('print:receipt', async (_event, htmlContent: string) => {
   await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`);
   return new Promise((resolve) => {
     printWindow.webContents.print({ silent: true, printBackground: true }, (success) => {
-      printWindow.close();
+      if (!printWindow.isDestroyed()) printWindow.close();
+      setTimeout(() => {
+        if (senderWin && !senderWin.isDestroyed()) {
+          senderWin.focus();
+          senderWin.webContents.focus();
+        }
+      }, 30);
       resolve(success);
     });
   });
@@ -749,6 +797,12 @@ ipcMain.handle('print:current-window', async (event, options?: { duplexMode?: 's
         duplexMode: options?.duplexMode || 'simplex',
       },
       (success) => {
+        setTimeout(() => {
+          if (!win.isDestroyed()) {
+            win.focus();
+            win.webContents.focus();
+          }
+        }, 30);
         resolve(success);
       }
     );

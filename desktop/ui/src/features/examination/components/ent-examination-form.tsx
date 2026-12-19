@@ -42,6 +42,7 @@ import {
 import { admitAppointmentAction } from '@/features/appointments/apis/appointment.action';
 import { updatePatientAction } from '@/features/patient/apis/patient.action';
 import { setActiveHeaderPatient } from '@/shared/utils/active-patient-header';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 
 interface EntExaminationFormProps {
   appointment: any;
@@ -570,14 +571,16 @@ export function EntExaminationForm({
 
   // إنهاء الكشف وتسليم للاستقبال
   const handleFinish = async () => {
-    if (
-      !confirm(
-        tr(
-          'هل أنت متأكد من إنهاء الكشف وتسليم المريض للاستقبال؟ لن تتمكن من تعديل الحالة لاحقاً.',
-          'Are you sure you want to finish the examination and send the patient to reception? You will not be able to edit this case later.'
-        )
-      )
-    ) {
+    const confirmed = await appConfirm({
+      title: tr('تأكيد إنهاء الكشف', 'Confirm Finish Examination'),
+      message: tr(
+        'هل أنت متأكد من إنهاء الكشف وتسليم المريض للاستقبال؟ لن تتمكن من تعديل الحالة لاحقاً.',
+        'Are you sure you want to finish the examination and send the patient to reception? You will not be able to edit this case later.'
+      ),
+      confirmText: tr('نعم، إنهاء الكشف', 'Finish Examination'),
+      variant: 'default',
+    });
+    if (!confirmed) {
       return;
     }
 

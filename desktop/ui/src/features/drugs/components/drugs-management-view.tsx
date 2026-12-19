@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 import { DrugItem, DrugAnalyticsData } from '../types/drug.types';
 import { parseDoseShortcut, adaptDoseToNewForm } from '@/features/examination/utils/prescription-formatter';
 import { filterAndRankDrugs, filterAndRankByFields, emitClinicSyncEvent, subscribeClinicSyncEvent } from '@/shared/utils/search.utils';
@@ -168,15 +169,13 @@ export function DrugsManagementView() {
   };
 
   const handleDeleteCustomForm = async (form: { id: string; name: string; nameAr: string }) => {
-    if (
-      !confirm(
-        tr(
-          `هل أنت متأكد من حذف النوع "${form.name} (${form.nameAr})" من القائمة؟`,
-          `Are you sure you want to delete "${form.name} (${form.nameAr})" from the list?`
-        )
+    const confirmed = await appConfirm(
+      tr(
+        `هل أنت متأكد من حذف النوع "${form.name} (${form.nameAr})" من القائمة؟`,
+        `Are you sure you want to delete "${form.name} (${form.nameAr})" from the list?`
       )
-    )
-      return;
+    );
+    if (!confirmed) return;
     try {
       const res = await fetch(`/api/drugs/forms/${form.id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -467,14 +466,13 @@ export function DrugsManagementView() {
 
   // Delete Drug
   const handleDeleteDrug = async (drug: DrugItem) => {
-    if (
-      !confirm(
-        tr(
-          `هل أنت متأكد من حذف دواء "${drug.name}" من قاعدة البيانات؟`,
-          `Are you sure you want to delete "${drug.name}" from the catalog?`
-        )
+    const confirmed = await appConfirm(
+      tr(
+        `هل أنت متأكد من حذف دواء "${drug.name}" من قاعدة البيانات؟`,
+        `Are you sure you want to delete "${drug.name}" from the catalog?`
       )
-    ) {
+    );
+    if (!confirmed) {
       return;
     }
 

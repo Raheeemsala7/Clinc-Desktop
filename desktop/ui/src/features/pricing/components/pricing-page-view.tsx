@@ -20,6 +20,7 @@ import {
   subscribePricingUpdates,
 } from '../pricing-storage';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 
 const SERVICE_DESCRIPTIONS_EN: Record<string, string> = {
   EXAMINATION: 'First-time clinic visit and comprehensive ENT examination',
@@ -85,14 +86,13 @@ export function PricingPageView() {
   };
 
   const handleResetDefaults = async () => {
-    if (
-      confirm(
-        tr(
-          'هل أنت متأكد من استعادة أسعار الخدمات الافتراضية؟',
-          'Are you sure you want to restore default service prices?'
-        )
+    const confirmed = await appConfirm(
+      tr(
+        'هل أنت متأكد من استعادة أسعار الخدمات الافتراضية؟',
+        'Are you sure you want to restore default service prices?'
       )
-    ) {
+    );
+    if (confirmed) {
       setServices(DEFAULT_SERVICE_PRICES);
       await savePricingToServer(DEFAULT_SERVICE_PRICES);
       toast.success(tr('تمت استعادة الأسعار الافتراضية ومزامنتها بنجاح', 'Default prices restored and synced successfully'));

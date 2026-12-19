@@ -10,6 +10,7 @@ import { getPriceForType, syncPricingFromServer } from '@/features/pricing/prici
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 
 interface EditAppointmentModalProps {
   isOpen: boolean;
@@ -105,14 +106,13 @@ export function EditAppointmentModal({
   };
 
   const handleDelete = async () => {
-    if (
-      !confirm(
-        tr(
-          `هل أنت متأكد من حذف حجز المريض (${appointment.patientName}) نهائياً؟\nسيتم حذف الحجز وإلغاء مبالغه من تقارير المدفوعات والخزينة.`,
-          `Are you sure you want to permanently delete the appointment for (${appointment.patientName})?\nThe appointment and its payment records will be removed from reports and register.`
-        )
+    const confirmed = await appConfirm(
+      tr(
+        `هل أنت متأكد من حذف حجز المريض (${appointment.patientName}) نهائياً؟\nسيتم حذف الحجز وإلغاء مبالغه من تقارير المدفوعات والخزينة.`,
+        `Are you sure you want to permanently delete the appointment for (${appointment.patientName})?\nThe appointment and its payment records will be removed from reports and register.`
       )
-    ) {
+    );
+    if (!confirmed) {
       return;
     }
     setIsDeleting(true);

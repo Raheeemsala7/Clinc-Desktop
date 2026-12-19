@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 import {
   getUsersAction,
   createUserAction,
@@ -261,16 +262,13 @@ export default function AdminUsersPage() {
 
   // Delete User
   const handleDeleteUser = async (user: UserItem) => {
-    if (
-      !confirm(
-        tr(
-          `هل أنت متأكد تماماً من رغبتك في حذف المستخدم (${user.name}) نهائياً من النظام؟`,
-          `Are you sure you want to permanently delete user (${user.name})?`
-        )
+    const confirmed = await appConfirm(
+      tr(
+        `هل أنت متأكد تماماً من رغبتك في حذف المستخدم (${user.name}) نهائياً من النظام؟`,
+        `Are you sure you want to permanently delete user (${user.name})?`
       )
-    ) {
-      return;
-    }
+    );
+    if (!confirmed) return;
     try {
       const res = await deleteUserAction(user.id);
       if (res.status) {

@@ -13,6 +13,7 @@ import { CheckoutPaymentModal } from './checkout-payment-modal';
 import { EditAppointmentModal } from './edit-appointment-modal';
 import { RefundPaymentModal } from './refund-payment-modal';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 
 interface TableAppointmentsRowActionsProps {
   appointmentId: string;
@@ -70,16 +71,14 @@ export function TableAppointmentsRowActions({
     postponeMutation.mutate(appointmentId);
   };
 
-  const handleCancel = () => {
-    if (
-      !confirm(
-        tr(
-          `هل أنت متأكد من رغبتك في إلغاء حجز المريض ${patientName}؟`,
-          `Are you sure you want to cancel the appointment for ${patientName}?`
-        )
+  const handleCancel = async () => {
+    const confirmed = await appConfirm(
+      tr(
+        `هل أنت متأكد من رغبتك في إلغاء حجز المريض ${patientName}؟`,
+        `Are you sure you want to cancel the appointment for ${patientName}?`
       )
-    )
-      return;
+    );
+    if (!confirmed) return;
     cancelMutation.mutate(appointmentId);
   };
 

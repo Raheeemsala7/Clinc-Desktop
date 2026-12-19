@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 import {
   filterAndRankDrugs,
   filterAndRankClinicNotes,
@@ -567,8 +568,11 @@ export function PrescriptionView({
     };
   }, []);
 
-  const handleDeleteForm = (id: string, label: string) => {
-    if (!confirm(tr(`هل تريد حذف "${label}" من قائمة أشكال الأدوية؟`, `Delete "${label}" from drug forms?`))) return;
+  const handleDeleteForm = async (id: string, label: string) => {
+    const confirmed = await appConfirm(
+      tr(`هل تريد حذف "${label}" من قائمة أشكال الأدوية؟`, `Delete "${label}" from drug forms?`)
+    );
+    if (!confirmed) return;
     setDeletedFormIds((prev) => {
       const next = Array.from(new Set([...prev, id]));
       try {
