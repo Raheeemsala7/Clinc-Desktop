@@ -280,10 +280,15 @@ export const DoctorDashboardView = ({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleWindowFocus);
 
+    let realtimeTimer: number | null = null;
     const handleRealtimeChange = () => {
       if (!isMounted) return;
-      void refetch();
-      void fetchCalendarForDate(currentDateRef.current, true);
+      if (realtimeTimer) window.clearTimeout(realtimeTimer);
+      realtimeTimer = window.setTimeout(() => {
+        if (!isMounted) return;
+        void refetch();
+        void fetchCalendarForDate(currentDateRef.current, true);
+      }, 250);
     };
     window.addEventListener('clinic:queue-changed', handleRealtimeChange);
     window.addEventListener('clinic:revenue-updated', handleRealtimeChange);
@@ -291,6 +296,7 @@ export const DoctorDashboardView = ({
     return () => {
       isMounted = false;
       window.clearInterval(intervalId);
+      if (realtimeTimer) window.clearTimeout(realtimeTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('clinic:queue-changed', handleRealtimeChange);

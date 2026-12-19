@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { TableAppointmentsRowActions } from './table-appointments-row-actions';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { getClinicRealtimeConnectionState } from '@/shared/utils/clinic-realtime-bus';
 import { formatDoctorName, getAppointmentTypeLabel } from '../constants/booking.constant';
 
 export interface TodayWaitingPatient {
@@ -86,7 +87,13 @@ export function ReceptionQueueSearchTable({
   // تحديث فوري لشاشة الاستقبال عند خروج المريض من الكشف أو تغير أي حالة (0ms optimistic + client fetch + 5s safety sync)
   useEffect(() => {
     let isMounted = true;
-    const syncQueueNow = async () => {
+    let lastSyncAt = 0;
+    let isSyncing = false;
+    const syncQueueNow = async (force = false) => {
+      const now = Date.now();
+      if (isSyncing || (!force && now - lastSyncAt < 400)) return;
+      isSyncing = true;
+      lastSyncAt = now;
       try {
         const params = new URLSearchParams({ includeCompleted: 'true' });
         if (doctorId && doctorId !== 'all') params.set('doctorId', doctorId);
@@ -105,6 +112,8 @@ export function ReceptionQueueSearchTable({
         }
       } catch {
         // ignore network hiccup; next trigger retries
+      } finally {
+        isSyncing = false;
       }
     };
 
@@ -117,29 +126,38 @@ export function ReceptionQueueSearchTable({
           )
         );
       }
-      syncQueueNow();
+      void syncQueueNow(true);
     };
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
-        syncQueueNow();
+        void syncQueueNow();
       }
     };
 
+    const handleWindowFocus = () => {
+      void syncQueueNow();
+    };
+
     window.addEventListener('clinic:queue-changed', handleQueueChanged);
-    window.addEventListener('focus', syncQueueNow);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
+    let lastPollAt = Date.now();
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        syncQueueNow();
+      if (document.visibilityState !== 'visible') return;
+      const intervalMs =
+        getClinicRealtimeConnectionState() === 'connected' ? 30_000 : 5_000;
+      if (Date.now() - lastPollAt >= intervalMs) {
+        lastPollAt = Date.now();
+        void syncQueueNow();
       }
     }, 5000);
 
     return () => {
       isMounted = false;
       window.removeEventListener('clinic:queue-changed', handleQueueChanged);
-      window.removeEventListener('focus', syncQueueNow);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       clearInterval(timer);
     };

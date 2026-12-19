@@ -24,6 +24,7 @@ import {
   broadcastDoctorStatusChange,
   updateDoctorStatusCache,
 } from "@/shared/utils/doctor-status-sync";
+import { getClinicRealtimeConnectionState } from "@/shared/utils/clinic-realtime-bus";
 
 export const patientKeys = {
     all: ["patients"] as const,
@@ -397,10 +398,11 @@ export function useTodayQueueQuery(initialData?: TodayQueueItem[], doctorId?: st
             return (data.payload || data.data || []) as TodayQueueItem[];
         },
         initialData,
-        refetchInterval: 5_000,
+        refetchInterval: () =>
+          getClinicRealtimeConnectionState() === 'connected' ? 30_000 : 5_000,
         refetchIntervalInBackground: false,
         refetchOnWindowFocus: true,
-        staleTime: 1_000,
+        staleTime: 2_000,
     });
 }
 
@@ -425,7 +427,8 @@ export function useDoctorStatusQuery(doctorId?: string) {
             return data.payload || data.data || { status: 'AVAILABLE' };
         },
         staleTime: 2_000,
-        refetchInterval: 5_000,
+        refetchInterval: () =>
+          getClinicRealtimeConnectionState() === 'connected' ? 30_000 : 5_000,
         refetchIntervalInBackground: true,
         refetchOnWindowFocus: true,
     });

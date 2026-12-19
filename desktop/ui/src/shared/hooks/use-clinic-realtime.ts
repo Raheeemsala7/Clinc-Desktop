@@ -27,6 +27,17 @@ export function useClinicRealtime() {
 
   useEffect(() => {
     let active = true;
+    let hasConnectedOnce = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let routerRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleRouterRefresh = () => {
+      if (!active) return;
+      if (routerRefreshTimer) clearTimeout(routerRefreshTimer);
+      routerRefreshTimer = setTimeout(() => {
+        if (active) router.refresh();
+      }, 450);
+    };
 
     const updateStatus = (next: RealtimeStatus) => {
       if (!active) return;
@@ -82,25 +93,34 @@ export function useClinicRealtime() {
 
         socketRef.current = socket;
 
-        // 2. Real-Time Event Handlers
+        // 2. Real-Time Event Handlers (مجمعة بـ debounce لتجنب تكدس router.refresh عند تتابع الأحداث)
         const handleRefresh = (payload?: any) => {
+          if (!active) return;
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('clinic:queue-changed', { detail: payload }));
             window.dispatchEvent(new CustomEvent('clinic:revenue-updated', { detail: payload }));
           }
-          queryClient.invalidateQueries({ queryKey: ['queue'] });
-          queryClient.invalidateQueries({ queryKey: ['appointments'] });
-          queryClient.invalidateQueries({ queryKey: ['doctors'] });
-          queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
-          queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
-          queryClient.invalidateQueries({ queryKey: ['payments'] });
-          router.refresh();
+          if (refreshTimer) clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(() => {
+            if (!active) return;
+            queryClient.invalidateQueries({ queryKey: ['queue'] });
+            queryClient.invalidateQueries({ queryKey: ['appointments'] });
+            queryClient.invalidateQueries({ queryKey: ['doctors'] });
+            queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
+            queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
+            queryClient.invalidateQueries({ queryKey: ['payments'] });
+            scheduleRouterRefresh();
+          }, 200);
         };
 
         socket.on('connect', () => {
           if (active) {
             updateStatus('connected');
-            handleRefresh();
+            // نحدث البيانات فقط عند إعادة الاتصال بعد انقطاع، لتفادي إعادة التحميل المزدوج عند فتح الصفحة
+            if (hasConnectedOnce) {
+              handleRefresh();
+            }
+            hasConnectedOnce = true;
           }
         });
 
@@ -167,8 +187,6 @@ export function useClinicRealtime() {
               broadcastDoctorStatusChange(synced);
             }
             queryClient.invalidateQueries({ queryKey: ['doctor-status'] });
-            queryClient.invalidateQueries({ queryKey: ['doctors'] });
-            router.refresh();
           }
         );
 
@@ -183,7 +201,7 @@ export function useClinicRealtime() {
           queryClient.invalidateQueries({ queryKey: ['payments'] });
           queryClient.invalidateQueries({ queryKey: ['appointments'] });
           queryClient.invalidateQueries({ queryKey: ['doctor-revenue'] });
-          router.refresh();
+          scheduleRouterRefresh();
         });
 
         socket.on('revenue:updated', handleRefresh);
@@ -193,7 +211,6 @@ export function useClinicRealtime() {
             saveStoredPricing(payload.items, true);
           }
           queryClient.invalidateQueries({ queryKey: ['pricing'] });
-          router.refresh();
         });
 
         socket.on('chat:message', (newMsg: any) => {
@@ -210,6 +227,8 @@ export function useClinicRealtime() {
 
     return () => {
       active = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      if (routerRefreshTimer) clearTimeout(routerRefreshTimer);
       unsubscribeDoctorSync();
       if (socketRef.current) {
         socketRef.current.disconnect();

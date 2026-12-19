@@ -34,74 +34,89 @@ const FontScaleContext = React.createContext<number>(100);
  * مكون حقل كتابة متعدد الأسطر بمظهر الشيت الورقي (خط منقط سفلي مع تمدد تلقائي كامل بدون اسكرول)
  * يدعم الخط العريض الواضح (Bold) والتكبير الذكي حسب حجم الخط المختار من الطبيب
  */
-function PaperTextarea({
-  value,
-  onChange,
-  onFocus,
-  className = '',
-  placeholder = '',
-  rows = 1,
-  readOnly = false,
-  baseFontSize = 16,
-}: {
-  value?: string;
-  onChange?: (val: string) => void;
-  onFocus?: () => void;
-  className?: string;
-  placeholder?: string;
-  rows?: number;
-  readOnly?: boolean;
-  baseFontSize?: number;
-}) {
-  const ref = React.useRef<HTMLTextAreaElement>(null);
-  const fontScale = React.useContext(FontScaleContext) || 100;
-  const scale = fontScale / 100;
+const PaperTextarea = React.memo(
+  function PaperTextarea({
+    value,
+    onChange,
+    onFocus,
+    className = '',
+    placeholder = '',
+    rows = 1,
+    readOnly = false,
+    baseFontSize = 16,
+  }: {
+    value?: string;
+    onChange?: (val: string) => void;
+    onFocus?: () => void;
+    className?: string;
+    placeholder?: string;
+    rows?: number;
+    readOnly?: boolean;
+    baseFontSize?: number;
+  }) {
+    const ref = React.useRef<HTMLTextAreaElement>(null);
+    const onChangeRef = React.useRef(onChange);
+    const onFocusRef = React.useRef(onFocus);
+    onChangeRef.current = onChange;
+    onFocusRef.current = onFocus;
 
-  const syncHeight = React.useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
-    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
-  }, [rows, baseFontSize, scale]);
+    const fontScale = React.useContext(FontScaleContext) || 100;
+    const scale = fontScale / 100;
 
-  React.useLayoutEffect(() => {
-    syncHeight();
-  }, [value, syncHeight]);
+    const syncHeight = React.useCallback(() => {
+      const el = ref.current;
+      if (!el || el.offsetParent === null) return;
+      el.style.height = 'auto';
+      const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
+      el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+    }, [rows, baseFontSize, scale]);
 
-  React.useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
+    React.useLayoutEffect(() => {
       syncHeight();
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [syncHeight]);
+    }, [value, syncHeight]);
 
-  return (
-    <textarea
-      ref={ref}
-      rows={rows}
-      value={value || ''}
-      readOnly={readOnly}
-      placeholder={readOnly ? '' : placeholder}
-      onFocus={onFocus}
-      onChange={(e) => {
-        onChange?.(e.target.value);
-        e.target.style.height = 'auto';
-        const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
-        e.target.style.height = `${Math.max(e.target.scrollHeight, minHeight)}px`;
-      }}
-      style={{
-        fontSize: `calc(${baseFontSize}px * ${scale})`,
-        lineHeight: 1.5,
-        fontWeight: 700,
-      }}
-      className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
-    />
-  );
-}
+    React.useEffect(() => {
+      if (readOnly) return;
+      const el = ref.current;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const ro = new ResizeObserver(() => {
+        syncHeight();
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [readOnly, syncHeight]);
+
+    return (
+      <textarea
+        ref={ref}
+        rows={rows}
+        value={value || ''}
+        readOnly={readOnly}
+        placeholder={readOnly ? '' : placeholder}
+        onFocus={() => onFocusRef.current?.()}
+        onChange={(e) => {
+          onChangeRef.current?.(e.target.value);
+          e.target.style.height = 'auto';
+          const minHeight = rows * Math.round(baseFontSize * 1.55 * scale);
+          e.target.style.height = `${Math.max(e.target.scrollHeight, minHeight)}px`;
+        }}
+        style={{
+          fontSize: `calc(${baseFontSize}px * ${scale})`,
+          lineHeight: 1.5,
+          fontWeight: 700,
+        }}
+        className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black placeholder:font-normal placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden print:placeholder:text-transparent ${className}`}
+      />
+    );
+  },
+  (prev, next) =>
+    prev.value === next.value &&
+    prev.readOnly === next.readOnly &&
+    prev.rows === next.rows &&
+    prev.placeholder === next.placeholder &&
+    prev.className === next.className &&
+    prev.baseFontSize === next.baseFontSize
+);
 
 /**
  * شيت الكشف الطبي الكامل لعيادة الأنف والأذن والحنجرة

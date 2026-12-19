@@ -189,9 +189,14 @@ export function EntExaminationForm({
   const [isSaving, setIsSaving] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [isAdmitting, setIsAdmitting] = useState(false);
+  const [isPrintExamMounted, setIsPrintExamMounted] = useState(false);
   const [currentStatus, setCurrentStatus] = useState<string>(appointment?.status || 'IN_PROGRESS');
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
   const [patientRxHistory, setPatientRxHistory] = useState<any[]>([]);
+  const isSaveInFlightRef = useRef(false);
+  const versionRef = useRef<number>(version);
+  versionRef.current = version;
+  const lastSavedExamJsonRef = useRef<string>('');
 
   const targetPatientId =
     patient?.id || (patient as any)?._id || appointment?.patientId || '';
@@ -216,7 +221,7 @@ export function EntExaminationForm({
     return () => {
       isMounted = false;
     };
-  }, [targetPatientId, activeTab]);
+  }, [targetPatientId]);
 
   // حجم خط استمارة الكشف الطبي مع الحفظ في localStorage
   const [examFontScale, setExamFontScale] = useState<number>(() => {
@@ -444,7 +449,7 @@ export function EntExaminationForm({
     }
   };
 
-  // دالة الحفظ
+  // دالة الحفظ (استخدام API route سريع في الحفظ التلقائي لتجنب ثقل Server Actions وإعادة تحميل الصفحة)
   const handleSave = async (showToast = true) => {
     const targetApptId = appointment?.id || appointment?._id || '';
     const targetVisitId = currentVisitId || visit?.id || visit?._id || appointment?.visitId || targetApptId;
@@ -453,15 +458,41 @@ export function EntExaminationForm({
       return false;
     }
 
-    setIsSaving(true);
+    const serializedExam = JSON.stringify(examData);
+    if (!showToast) {
+      if (isSaveInFlightRef.current) return false;
+      if (lastSavedExamJsonRef.current && serializedExam === lastSavedExamJsonRef.current) {
+        return true;
+      }
+    }
+
+    isSaveInFlightRef.current = true;
+    if (showToast) setIsSaving(true);
     try {
-      const res = await saveAppointmentExaminationAction(
-        targetApptId || targetVisitId,
-        targetVisitId,
-        version,
-        examData
-      );
+      let res: ApiResponse<any>;
+      if (showToast) {
+        res = await saveAppointmentExaminationAction(
+          targetApptId || targetVisitId,
+          targetVisitId,
+          versionRef.current,
+          examData
+        );
+      } else {
+        const httpRes = await fetch('/api/examination/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            appointmentId: targetApptId || targetVisitId,
+            visitId: targetVisitId,
+            version: versionRef.current,
+            examData,
+          }),
+        });
+        res = await httpRes.json();
+      }
+
       if (res.status) {
+        lastSavedExamJsonRef.current = serializedExam;
         if (showToast) toast.success(tr('تم حفظ التعديلات بنجاح', 'Changes saved successfully'));
         if ((res as any).payload?.id) {
           setCurrentVisitId((res as any).payload.id);
@@ -493,7 +524,8 @@ export function EntExaminationForm({
       if (showToast) toast.error(tr('حدث خطأ أثناء الحفظ', 'An error occurred while saving'));
       return false;
     } finally {
-      setIsSaving(false);
+      isSaveInFlightRef.current = false;
+      if (showToast) setIsSaving(false);
     }
   };
 
@@ -504,6 +536,7 @@ export function EntExaminationForm({
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
+      lastSavedExamJsonRef.current = JSON.stringify(examData);
       return;
     }
 
@@ -512,8 +545,8 @@ export function EntExaminationForm({
     }
 
     autoSaveTimerRef.current = setTimeout(() => {
-      handleSave(false);
-    }, 2500);
+      void handleSave(false);
+    }, 3500);
 
     return () => {
       if (autoSaveTimerRef.current) {
@@ -596,9 +629,30 @@ export function EntExaminationForm({
     }
   };
 
+  // تجهيز نسخة الطباعة من شيت الكشف عند الطباعة فقط لتخفيف العبء أثناء الكتابة
+  useEffect(() => {
+    const onBeforePrint = () => {
+      if (printTarget === 'exam') {
+        flushSync(() => setIsPrintExamMounted(true));
+      }
+    };
+    const onAfterPrint = () => {
+      setIsPrintExamMounted(false);
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, [printTarget]);
+
   // طباعة شيت الكشف طبق الأصل (وش وضهر على ورقتين A4)
   const handlePrintExam = () => {
-    setPrintTarget('exam');
+    flushSync(() => {
+      setPrintTarget('exam');
+      setIsPrintExamMounted(true);
+    });
     setTimeout(() => {
       const electronApi = (window as any).electronAPI;
       if (electronApi?.printCurrentWindow) {
@@ -606,7 +660,7 @@ export function EntExaminationForm({
       } else {
         window.print();
       }
-    }, 180);
+    }, 120);
   };
 
   // طباعة الروشتة الطبية (كاملة، أو الوجه فقط، أو الظهر فقط، أو Duplex)
@@ -995,8 +1049,8 @@ export function EntExaminationForm({
       {/* 4. قسم الطباعة المخصص (@media print)                           */}
       {/* ============================================================== */}
 
-      {/* هدف الطباعة 1: شيت الكشف الطبي طبق الأصل (ورقتين وش وضهر A4) */}
-      {printTarget === 'exam' && (
+      {/* هدف الطباعة 1: شيت الكشف الطبي طبق الأصل (ورقتين وش وضهر A4) - يُركّب عند الطباعة فقط */}
+      {printTarget === 'exam' && isPrintExamMounted && (
         <div className="hidden print:block print:w-full print:m-0 print:p-0">
           <style dangerouslySetInnerHTML={{ __html: `
             @page {
