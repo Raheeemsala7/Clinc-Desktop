@@ -912,12 +912,15 @@ export function PrescriptionView({
     }
   };
 
-  // 3. دمج الأدوية المسجلة من زيارات سابقة مع الأدوية الشائعة
+  // 3. دمج الأدوية المسجلة من زيارات سابقة مع الأدوية الشائعة (مع التمييز بين نفس الدواء باختلاف الشكل الدوائي)
   const combinedSuggestions: SavedDrugItem[] = useMemo(() => {
     const list: SavedDrugItem[] = [...savedDrugs];
+    const normalizeForm = (f?: string | null) => (f || 'Tablet').trim().toLowerCase();
     QUICK_ENT_DRUGS.forEach((quick) => {
       const exists = list.some(
-        (s) => s.drugName.trim().toLowerCase() === quick.drugName.trim().toLowerCase()
+        (s) =>
+          s.drugName.trim().toLowerCase() === quick.drugName.trim().toLowerCase() &&
+          normalizeForm(s.form) === normalizeForm(quick.form)
       );
       if (!exists) {
         list.push({ ...quick });
@@ -1014,11 +1017,15 @@ export function PrescriptionView({
   };
 
   const handleAutoSaveUntrackedDrugs = async () => {
+    const normalizeForm = (f?: string | null) => (f || 'Tablet').trim().toLowerCase();
     for (const item of items) {
       const name = item.drugName?.trim();
       if (!name) continue;
+      const itemForm = (item.form || '').trim() || 'Tablet';
       const alreadySaved = savedDrugs.some(
-        (d) => d.drugName.trim().toLowerCase() === name.toLowerCase()
+        (d) =>
+          d.drugName.trim().toLowerCase() === name.toLowerCase() &&
+          normalizeForm(d.form) === normalizeForm(itemForm)
       );
       if (!alreadySaved) {
         try {
@@ -1027,12 +1034,13 @@ export function PrescriptionView({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               name,
-              form: item.form || 'Tablet',
+              form: itemForm,
               concentration: item.concentration || '',
               dose: item.dose || '',
               frequency: item.frequency || '',
               duration: item.duration || '',
               instructions: item.instructions || '',
+              incrementUsage: false,
             }),
           });
           if (res.ok) {
@@ -1044,13 +1052,13 @@ export function PrescriptionView({
                 {
                   id: saved.id || saved._id,
                   drugName: saved.name || name,
-                  form: saved.form || item.form || 'Tablet',
+                  form: saved.form || itemForm,
                   concentration: saved.concentration || item.concentration || '',
                   dose: saved.dose || item.dose || '',
                   frequency: saved.frequency || item.frequency || '',
                   duration: saved.duration || item.duration || '',
                   instructions: saved.instructions || item.instructions || '',
-                  usageCount: 1,
+                  usageCount: saved.usageCount ?? 0,
                 },
               ]);
             }

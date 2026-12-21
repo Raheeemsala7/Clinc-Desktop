@@ -1,4 +1,5 @@
-import { ClinicNote, Drug, DrugForm, Prescription, Setting } from '../models';
+import { Appointment, ClinicNote, Drug, DrugForm, Patient, Prescription, Setting } from '../models';
+import { ConflictError } from '../utils/errors';
 
 const DEFAULT_CLINIC_NOTES: string[] = [
   'الإكثار من شرب المياه (2-3 لتر يوميا)',
@@ -55,52 +56,229 @@ const DEFAULT_DRUG_FORMS: Array<{ name: string; nameAr: string; defaultDose: str
 ];
 
 export class DrugsService {
+  private static catalogSetupPromise: Promise<void> | null = null;
+
+  private static normalizeDrugForm(form?: string | null): string {
+    return (form || '').trim() || 'Tablet';
+  }
+
+  private static makeDrugKey(name?: string | null, form?: string | null): string {
+    return `${(name || '').toLowerCase().trim()}::${this.normalizeDrugForm(form).toLowerCase()}`;
+  }
+
+  private static buildExactInsensitiveRegex(value: string): RegExp {
+    const escaped = value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^${escaped}$`, 'i');
+  }
+
   /**
-   * إعادة حساب عدد مرات الصرف الحقيقي لكل دواء بناءً على أحدث نسخة روشتة لكل زيارة فقط
-   * (يمنع تضخم العداد الناتج عن الحفظ التلقائي أو تعديل نفس الزيارة عدة مرات)
+   * تهيئة فهارس الأدوية لمرة واحدة:
+   * 1. إزالة فهرس name_1 الفريد القديم للسماح بنفس الاسم بأشكال دوائية مختلفة (مثل Tablet و Nasal Spray).
+   * 2. دمج أي سجلات قديمة متطابقة في (الاسم + الشكل الدوائي) وتوحيد الشكل الفارغ إلى Tablet.
    */
-  static async recalculateAllUsageCounts(): Promise<void> {
-    const counts = await Prescription.aggregate([
+  static async ensureDrugCatalogSetup(): Promise<void> {
+    if (!this.catalogSetupPromise) {
+      this.catalogSetupPromise = (async () => {
+        try {
+          const indexes = await Drug.collection.indexes();
+          if (indexes.some((idx) => idx.name === 'name_1')) {
+            await Drug.collection.dropIndex('name_1');
+          }
+        } catch {
+          // تجاهل إذا كان الجدول أو الفهرس غير موجود بعد
+        }
+
+        // توحيد الشكل الدوائي الفارغ ومعالجة التكرارات القديمة المتطابقة تماماً في الاسم والشكل
+        const allDrugs = await Drug.find().sort({ updatedAt: -1, createdAt: 1 });
+        const keptByKey = new Map<string, any>();
+        const deleteIds: string[] = [];
+        const updates: any[] = [];
+
+        for (const d of allDrugs) {
+          const normalizedForm = this.normalizeDrugForm(d.form);
+          const key = this.makeDrugKey(d.name, normalizedForm);
+          const existing = keptByKey.get(key);
+
+          if (!existing) {
+            keptByKey.set(key, d);
+            if ((d.form || '').trim() !== normalizedForm) {
+              updates.push({
+                updateOne: {
+                  filter: { _id: d._id },
+                  update: { $set: { form: normalizedForm } },
+                },
+              });
+            }
+          } else {
+            // الاحتفاظ بالأكثر اكتمالاً في البيانات (التركيز/الجرعة/الاسم بحروف واضحة) وحذف النسخة المكررة المتطابقة
+            const mergeSet: Record<string, any> = {};
+            if (!existing.concentration && d.concentration) mergeSet.concentration = d.concentration;
+            if (!existing.dose && d.dose) mergeSet.dose = d.dose;
+            if (!existing.frequency && d.frequency) mergeSet.frequency = d.frequency;
+            if (!existing.duration && d.duration) mergeSet.duration = d.duration;
+            if (!existing.instructions && d.instructions) mergeSet.instructions = d.instructions;
+            if (Object.keys(mergeSet).length > 0) {
+              Object.assign(existing, mergeSet);
+              updates.push({
+                updateOne: {
+                  filter: { _id: existing._id },
+                  update: { $set: mergeSet },
+                },
+              });
+            }
+            deleteIds.push(String(d._id));
+          }
+        }
+
+        if (updates.length > 0) {
+          await Drug.bulkWrite(updates);
+        }
+        if (deleteIds.length > 0) {
+          await Drug.deleteMany({ _id: { $in: deleteIds } });
+        }
+      })().catch((err) => {
+        this.catalogSetupPromise = null;
+        throw err;
+      });
+    }
+    return this.catalogSetupPromise;
+  }
+
+  /**
+   * تجميع مرات الصرف الحقيقية لكل دواء بحسب (الاسم + الشكل الدوائي)
+   * مع استبعاد المرضى المحذوفين، المواعيد الملغاة، ونسخ الحفظ التلقائي المكررة لنفس الزيارة.
+   */
+  private static async aggregateRealDispensedCounts(dateRange?: {
+    from?: Date | null;
+    to?: Date | null;
+  }) {
+    const [deletedPatients, invalidAppointments] = await Promise.all([
+      Patient.find({ deletedAt: { $ne: null } }).select('_id').lean(),
+      Appointment.find({
+        $or: [{ status: 'CANCELLED' }, { deletedAt: { $ne: null } }],
+      })
+        .select('_id')
+        .lean(),
+    ]);
+
+    const deletedPatientIds = deletedPatients.map((p: any) => String(p._id));
+    const invalidApptIds = invalidAppointments.map((a: any) => String(a._id));
+
+    const match: any = {};
+    if (deletedPatientIds.length > 0) {
+      match.patientId = { $nin: deletedPatientIds };
+    }
+    if (invalidApptIds.length > 0) {
+      match.appointmentId = { $nin: invalidApptIds };
+    }
+
+    const pipeline: any[] = [];
+    if (Object.keys(match).length > 0) {
+      pipeline.push({ $match: match });
+    }
+    if (dateRange?.from || dateRange?.to) {
+      const exprAnd: any[] = [];
+      if (dateRange.from) {
+        exprAnd.push({ $gte: [{ $toDate: '$createdAt' }, dateRange.from] });
+      }
+      if (dateRange.to) {
+        exprAnd.push({ $lte: [{ $toDate: '$createdAt' }, dateRange.to] });
+      }
+      if (exprAnd.length > 0) {
+        pipeline.push({ $match: { $expr: { $and: exprAnd } } });
+      }
+    }
+
+    const [result] = await Prescription.aggregate([
+      ...pipeline,
       { $sort: { versionNumber: -1, createdAt: -1 } },
       {
         $group: {
           _id: { $ifNull: ['$visitId', '$_id'] },
           items: { $first: '$items' },
+          createdAt: { $first: '$createdAt' },
         },
       },
       { $unwind: '$items' },
       {
         $project: {
           visitKey: '$_id',
+          createdAt: '$createdAt',
+          name: { $trim: { input: { $ifNull: ['$items.drugName', ''] } } },
           drugKey: { $toLower: { $trim: { input: { $ifNull: ['$items.drugName', ''] } } } },
+          form: {
+            $let: {
+              vars: { f: { $trim: { input: { $ifNull: ['$items.form', ''] } } } },
+              in: { $cond: [{ $eq: ['$$f', ''] }, 'Tablet', '$$f'] },
+            },
+          },
+          concentration: { $trim: { input: { $ifNull: ['$items.concentration', ''] } } },
         },
       },
       { $match: { drugKey: { $ne: '' } } },
-      // منع تكرار نفس الدواء أكثر من مرة داخل نفس الزيارة في العداد
       {
-        $group: {
-          _id: { visitKey: '$visitKey', drugKey: '$drugKey' },
+        $addFields: {
+          formKey: { $toLower: '$form' },
         },
       },
       {
         $group: {
-          _id: '$_id.drugKey',
-          realCount: { $sum: 1 },
+          _id: { visitKey: '$visitKey', drugKey: '$drugKey', formKey: '$formKey' },
+          name: { $first: '$name' },
+          form: { $first: '$form' },
+          concentration: { $first: '$concentration' },
+          createdAt: { $first: '$createdAt' },
+        },
+      },
+      {
+        $facet: {
+          byDrugForm: [
+            {
+              $group: {
+                _id: { drugKey: '$_id.drugKey', formKey: '$_id.formKey' },
+                name: { $first: '$name' },
+                form: { $first: '$form' },
+                concentration: { $first: '$concentration' },
+                count: { $sum: 1 },
+                lastPrescribed: { $max: '$createdAt' },
+              },
+            },
+            { $sort: { count: -1, name: 1 } },
+          ],
+          distinctVisits: [
+            { $group: { _id: '$_id.visitKey' } },
+            { $count: 'total' },
+          ],
         },
       },
     ]);
 
+    return {
+      byDrugForm: result?.byDrugForm || [],
+      totalDistinctPrescriptions: result?.distinctVisits?.[0]?.total || 0,
+    };
+  }
+
+  /**
+   * إعادة حساب عدد مرات الصرف الحقيقي لكل دواء بناءً على أحدث نسخة روشتة لكل زيارة فقط
+   * وحسب (اسم الدواء + الشكل الدوائي) دون تضخم من الحفظ التلقائي أو خلط الأشكال الدوائية.
+   */
+  static async recalculateAllUsageCounts(): Promise<void> {
+    await this.ensureDrugCatalogSetup();
+    const { byDrugForm } = await this.aggregateRealDispensedCounts();
+
     const realCountMap = new Map<string, number>();
-    for (const row of counts) {
-      if (row._id) {
-        realCountMap.set(String(row._id).toLowerCase().trim(), row.realCount || 0);
+    for (const row of byDrugForm) {
+      if (row?._id?.drugKey) {
+        const key = `${String(row._id.drugKey).toLowerCase().trim()}::${String(row._id.formKey || 'tablet').toLowerCase().trim()}`;
+        realCountMap.set(key, row.count || 0);
       }
     }
 
-    const allDrugs = await Drug.find().select('_id name usageCount');
+    const allDrugs = await Drug.find().select('_id name form usageCount');
     const ops: any[] = [];
     for (const d of allDrugs) {
-      const key = (d.name || '').toLowerCase().trim();
+      const key = this.makeDrugKey(d.name, d.form);
       const targetCount = realCountMap.get(key) ?? 0;
       if ((d.usageCount || 0) !== targetCount) {
         ops.push({
@@ -118,6 +296,7 @@ export class DrugsService {
   }
 
   static async searchDrugs(query = '', limit = 5000) {
+    await this.recalculateAllUsageCounts();
     const filter: any = { isActive: true };
 
     if (query.trim()) {
@@ -179,14 +358,16 @@ export class DrugsService {
     instructions?: string;
     incrementUsage?: boolean;
   }) {
+    await this.ensureDrugCatalogSetup();
     const name = dto.name.trim();
     if (!name) return null;
 
+    const form = this.normalizeDrugForm(dto.form);
     const updateOps: any = {
-      $setOnInsert: { name },
+      $setOnInsert: { name, usageCount: 0 },
       $set: {
         isActive: true,
-        form: dto.form || 'Tablet',
+        form,
         concentration: dto.concentration || '',
         dose: dto.dose || '',
         frequency: dto.frequency || '',
@@ -195,17 +376,18 @@ export class DrugsService {
       },
     };
 
-    if (dto.incrementUsage !== false) {
-      updateOps.$inc = { usageCount: 1 };
-    }
-
     const drug = await Drug.findOneAndUpdate(
-      { name: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } },
+      {
+        name: this.buildExactInsensitiveRegex(name),
+        form: this.buildExactInsensitiveRegex(form),
+      },
       updateOps,
       { upsert: true, new: true }
     );
 
-    return drug.toJSON();
+    await this.recalculateAllUsageCounts();
+    const fresh = await Drug.findById(drug._id);
+    return (fresh || drug).toJSON();
   }
 
   static async updateDrug(
@@ -220,9 +402,26 @@ export class DrugsService {
       instructions?: string;
     }
   ) {
+    await this.ensureDrugCatalogSetup();
+    const existing = await Drug.findById(id);
+    if (!existing) return null;
+
+    const nextName = dto.name !== undefined ? dto.name.trim() : existing.name;
+    const nextForm = dto.form !== undefined ? this.normalizeDrugForm(dto.form) : this.normalizeDrugForm(existing.form);
+
+    const duplicate = await Drug.findOne({
+      _id: { $ne: id },
+      name: this.buildExactInsensitiveRegex(nextName),
+      form: this.buildExactInsensitiveRegex(nextForm),
+    }).lean();
+
+    if (duplicate) {
+      throw new ConflictError('يوجد دواء مسجل مسبقاً بنفس الاسم والشكل الدوائي');
+    }
+
     const updateData: any = {};
-    if (dto.name) updateData.name = dto.name.trim();
-    if (dto.form !== undefined) updateData.form = dto.form;
+    if (dto.name !== undefined) updateData.name = nextName;
+    if (dto.form !== undefined) updateData.form = nextForm;
     if (dto.concentration !== undefined) updateData.concentration = dto.concentration;
     if (dto.dose !== undefined) updateData.dose = dto.dose;
     if (dto.frequency !== undefined) updateData.frequency = dto.frequency;
@@ -230,7 +429,11 @@ export class DrugsService {
     if (dto.instructions !== undefined) updateData.instructions = dto.instructions;
 
     const updated = await Drug.findByIdAndUpdate(id, { $set: updateData }, { new: true });
-    return updated ? updated.toJSON() : null;
+    if (!updated) return null;
+
+    await this.recalculateAllUsageCounts();
+    const fresh = await Drug.findById(updated._id);
+    return (fresh || updated).toJSON();
   }
 
   static async getDrugAnalytics(query: {
@@ -238,6 +441,7 @@ export class DrugsService {
     startDate?: string;
     endDate?: string;
   }) {
+    await this.ensureDrugCatalogSetup();
     const now = new Date();
     let from: Date | null = null;
     let to: Date = now;
@@ -257,72 +461,22 @@ export class DrugsService {
       from.setMonth(from.getMonth() - 1);
     }
 
-    const match: any = {};
-    if (from) {
-      match.createdAt = { $gte: from, $lte: to };
-    }
+    // تجميع الأدوية الأكثر وصفاً من أحدث نسخة روشتة لكل زيارة فعلية في هذه الفترة حسب (الاسم + الشكل الدوائي)
+    const { byDrugForm, totalDistinctPrescriptions } = await this.aggregateRealDispensedCounts(
+      from ? { from, to } : undefined
+    );
+    const items = byDrugForm.slice(0, 50).map((a: any) => ({
+      name: a.name,
+      form: a.form || 'Tablet',
+      concentration: a.concentration || '',
+      count: a.count || 0,
+      lastPrescribed: a.lastPrescribed,
+    }));
 
-    // 1. تجميع الأدوية الأكثر وصفاً من أحدث نسخة روشتة لكل زيارة في هذه الفترة (بدون تكرار نسخ الحفظ التلقائي)
-    const [aggregated, distinctVisitsAgg] = await Promise.all([
-      Prescription.aggregate([
-        { $match: match },
-        { $sort: { versionNumber: -1, createdAt: -1 } },
-        {
-          $group: {
-            _id: { $ifNull: ['$visitId', '$_id'] },
-            items: { $first: '$items' },
-            createdAt: { $first: '$createdAt' },
-          },
-        },
-        { $unwind: '$items' },
-        {
-          $group: {
-            _id: { $toLower: { $trim: { input: '$items.drugName' } } },
-            name: { $first: '$items.drugName' },
-            form: { $first: '$items.form' },
-            concentration: { $first: '$items.concentration' },
-            count: { $sum: 1 },
-            lastPrescribed: { $max: '$createdAt' },
-          },
-        },
-        { $sort: { count: -1 } },
-        { $limit: 50 },
-      ]),
-      Prescription.aggregate([
-        { $match: match },
-        { $group: { _id: { $ifNull: ['$visitId', '$_id'] } } },
-        { $count: 'total' },
-      ]),
-    ]);
-    const totalDistinctPrescriptions = distinctVisitsAgg[0]?.total || 0;
-
-    // 2. إذا لم يكن هناك روشتات في الفترة، نستعين بالأدوية الأكثر استخداماً المسجلة في قاعدة البيانات
-    if (aggregated.length === 0) {
-      const topDrugs = await Drug.find({ isActive: true })
-        .sort({ usageCount: -1 })
-        .limit(20);
-
-      const items = topDrugs.map((d) => ({
-        name: d.name,
-        form: d.form || 'Tablet',
-        concentration: d.concentration || '',
-        count: d.usageCount || 0,
-        lastPrescribed: d.updatedAt || d.createdAt,
-      }));
-
-      const totalPrescribed = items.reduce((sum, item) => sum + item.count, 0);
-
-      return {
-        period: query.period || 'month',
-        from: from?.toISOString(),
-        to: to.toISOString(),
-        totalPrescriptions: 0,
-        totalItemsPrescribed: totalPrescribed,
-        items,
-      };
-    }
-
-    const totalItemsPrescribed = aggregated.reduce((sum, a) => sum + a.count, 0);
+    const totalItemsPrescribed = byDrugForm.reduce(
+      (sum: number, item: any) => sum + (item.count || 0),
+      0
+    );
 
     return {
       period: query.period || 'month',
@@ -330,13 +484,7 @@ export class DrugsService {
       to: to.toISOString(),
       totalPrescriptions: totalDistinctPrescriptions,
       totalItemsPrescribed,
-      items: aggregated.map((a) => ({
-        name: a.name,
-        form: a.form || 'Tablet',
-        concentration: a.concentration || '',
-        count: a.count,
-        lastPrescribed: a.lastPrescribed,
-      })),
+      items,
     };
   }
 

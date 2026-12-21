@@ -317,17 +317,24 @@ export class VisitsService {
       items: formattedItems,
     });
 
+    await DrugsService.ensureDrugCatalogSetup();
+
     await Promise.all(
       formattedItems.map((item: any) => {
         const drugName = item.drugName.trim();
+        const drugForm = (item.form || '').trim() || 'Tablet';
         const escapedDrug = drugName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedForm = drugForm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         return Drug.findOneAndUpdate(
-          { name: { $regex: `^${escapedDrug}$`, $options: 'i' } },
           {
-            $setOnInsert: { name: drugName, usageCount: 0 },
+            name: { $regex: `^${escapedDrug}$`, $options: 'i' },
+            form: { $regex: `^${escapedForm}$`, $options: 'i' },
+          },
+          {
+            $setOnInsert: { name: drugName, form: drugForm, usageCount: 0 },
             $set: {
               isActive: true,
-              ...(item.form ? { form: item.form } : {}),
+              form: drugForm,
               ...(item.concentration ? { concentration: item.concentration } : {}),
               ...(item.dose ? { dose: item.dose } : {}),
               ...(item.frequency ? { frequency: item.frequency } : {}),

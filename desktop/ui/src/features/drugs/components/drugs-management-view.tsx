@@ -424,7 +424,8 @@ export function DrugsManagementView() {
           fetchDrugs();
           emitClinicSyncEvent('drugs');
         } else {
-          toast.error(tr('تعذر تحديث الدواء', 'Failed to update medication'));
+          const err = await res.json().catch(() => null);
+          toast.error(err?.message || tr('تعذر تحديث الدواء', 'Failed to update medication'));
         }
       } else {
         // Create
@@ -449,11 +450,13 @@ export function DrugsManagementView() {
           fetchDrugs();
           emitClinicSyncEvent('drugs');
         } else {
+          const err = await res.json().catch(() => null);
           toast.error(
-            tr(
-              'تعذر حفظ الدواء (تأكد من عدم تكرار الاسم)',
-              'Failed to save medication (check for duplicate name)'
-            )
+            err?.message ||
+              tr(
+                'تعذر حفظ الدواء (تأكد من عدم تكرار الاسم مع نفس الشكل الدوائي)',
+                'Failed to save medication (check for duplicate name with same form)'
+              )
           );
         }
       }

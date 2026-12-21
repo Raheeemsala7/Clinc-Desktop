@@ -30,6 +30,7 @@ import {
   ReceptionBookingNoteItem,
 } from '../utils/reception-notes';
 import { EntPaperSheet } from './ent-paper-sheet';
+import { ExamJumpSidebar } from './exam-jump-sidebar';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
 import { emitClinicSyncEvent } from '@/shared/utils/search.utils';
 import { syncUntrackedClinicNotes } from '../utils/saved-notes';
@@ -688,6 +689,39 @@ export function EntExaminationForm({
     }
   };
 
+  // الانتقال الفوري من أي تبويب (الكشف أو الروشتة) إلى القسم المحدد داخل شيت الكشف مع التركيز
+  const handleJumpToExamSection = (sectionId: string, focusSelector?: string) => {
+    const runScrollAndFocus = () => {
+      const el = document.getElementById(sectionId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add(
+        'ring-4',
+        'ring-[#0B7B5E]/60',
+        'bg-emerald-50/50',
+        'rounded-xl',
+        'transition-all'
+      );
+      setTimeout(() => {
+        el.classList.remove('ring-4', 'ring-[#0B7B5E]/60', 'bg-emerald-50/50');
+      }, 1500);
+      if (focusSelector) {
+        setTimeout(() => {
+          const input = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(focusSelector);
+          if (input) input.focus();
+        }, 350);
+      }
+    };
+
+    if (activeTab !== 'exam') {
+      setActiveTab('exam');
+      setPrintTarget('exam');
+      setTimeout(runScrollAndFocus, 60);
+    } else {
+      runScrollAndFocus();
+    }
+  };
+
   return (
     <div dir={dir} className="space-y-6 pb-28 max-w-6xl mx-auto print:p-0 print:m-0 print:max-w-none">
       {/* ============================================================== */}
@@ -954,98 +988,119 @@ export function EntExaminationForm({
       )}
 
       {/* ============================================================== */}
-      {/* 2. محتوى التبويب النشط (على الشاشة)                           */}
+      {/* 2. محتوى التبويب النشط (على الشاشة) مع إبقاء شريط Jump ظاهراً دائماً */}
       {/* ============================================================== */}
-
-      {/* الحالة A: استمارة الكشف الطبي (مطابقة للأصل الورقي) */}
-      <div className={activeTab === 'exam' ? 'space-y-6 print:hidden' : 'hidden'}>
-
-        {/* شيت الكشف الورقي التفاعلي المطابق للصورة مع التحكم في حجم الخط */}
-        <EntPaperSheet
-          examData={examData}
-          patient={effectivePatient}
-          doctor={doctor}
-          onChange={setExamData}
-          onFileNoCommit={handleFileNoCommit}
-          onGoToPrescription={handleProceedToPrescription}
-          patientRxHistory={patientRxHistory}
-          currentVisitId={currentVisitId}
-          currentAppointmentId={targetAppointmentId}
+      <div
+        dir="ltr"
+        className="w-full flex flex-col md:flex-row items-start gap-2 print:block print:space-y-0"
+      >
+        <ExamJumpSidebar
+          activeTab={activeTab}
+          onJumpToSection={handleJumpToExamSection}
+          onGoToPrescription={() => {
+            if (activeTab !== 'prescription') {
+              handleProceedToPrescription();
+            } else {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
           fontScale={examFontScale}
           onFontScaleChange={handleFontScaleChange}
         />
 
-        {/* شريط الإجراءات في أسفل استمارة الكشف */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrintExam}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100/80 text-[#074C3A] text-xs font-black transition-all shadow-2xs cursor-pointer"
-              title={tr('طباعة استمارة الكشف في ورقتين وش وضهر A4', 'Print 2-page duplex A4 examination sheet')}
-            >
-              <Printer className="w-4 h-4 text-[#0B7B5E]" />
-              <span>{tr('طباعة استمارة الكشف (وش وضهر A4)', 'Print Exam Sheet (Duplex A4)')}</span>
-            </button>
+        <div className="flex-1 min-w-0 w-full" dir={dir}>
+          {/* الحالة A: استمارة الكشف الطبي (مطابقة للأصل الورقي) */}
+          <div className={activeTab === 'exam' ? 'space-y-6 print:hidden' : 'hidden'}>
 
-            <button
-              type="button"
-              onClick={() => handleSave(true)}
-              disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
-            >
-              <Save className="w-4 h-4 text-slate-600" />
-              <span>{isSaving ? tr('جاري الحفظ...', 'Saving...') : tr('حفظ مسودة الكشف', 'Save Draft')}</span>
-            </button>
+            {/* شيت الكشف الورقي التفاعلي المطابق للصورة مع التحكم في حجم الخط */}
+            <EntPaperSheet
+              examData={examData}
+              patient={effectivePatient}
+              doctor={doctor}
+              onChange={setExamData}
+              onFileNoCommit={handleFileNoCommit}
+              onGoToPrescription={handleProceedToPrescription}
+              onJumpToSection={handleJumpToExamSection}
+              patientRxHistory={patientRxHistory}
+              currentVisitId={currentVisitId}
+              currentAppointmentId={targetAppointmentId}
+              fontScale={examFontScale}
+              onFontScaleChange={handleFontScaleChange}
+            />
+
+            {/* شريط الإجراءات في أسفل استمارة الكشف */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintExam}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100/80 text-[#074C3A] text-xs font-black transition-all shadow-2xs cursor-pointer"
+                  title={tr('طباعة استمارة الكشف في ورقتين وش وضهر A4', 'Print 2-page duplex A4 examination sheet')}
+                >
+                  <Printer className="w-4 h-4 text-[#0B7B5E]" />
+                  <span>{tr('طباعة استمارة الكشف (وش وضهر A4)', 'Print Exam Sheet (Duplex A4)')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSave(true)}
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <Save className="w-4 h-4 text-slate-600" />
+                  <span>{isSaving ? tr('جاري الحفظ...', 'Saving...') : tr('حفظ مسودة الكشف', 'Save Draft')}</span>
+                </button>
+              </div>
+
+              {/* أزرار الحفظ والانتقال والإنهاء */}
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleFinish}
+                  disabled={isFinishing || isSaving}
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black shadow-md transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                  <span>
+                    {isFinishing
+                      ? tr('جاري الإنهاء...', 'Finishing...')
+                      : tr('إنهاء الكشف وتسليم للاستقبال ✓', 'Finish & Send to Reception ✓')}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleProceedToPrescription}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-black shadow-md transition-all cursor-pointer"
+                >
+                  <span>{tr('حفظ ومتابعة إلى كتابة الروشتة (Rx)', 'Save & Continue to Prescription (Rx)')}</span>
+                  {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* أزرار الحفظ والانتقال والإنهاء */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              type="button"
-              onClick={handleFinish}
-              disabled={isFinishing || isSaving}
-              className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-black shadow-md transition-all cursor-pointer disabled:opacity-60"
-            >
-              <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-              <span>
-                {isFinishing
-                  ? tr('جاري الإنهاء...', 'Finishing...')
-                  : tr('إنهاء الكشف وتسليم للاستقبال ✓', 'Finish & Send to Reception ✓')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleProceedToPrescription}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white text-xs font-black shadow-md transition-all cursor-pointer"
-            >
-              <span>{tr('حفظ ومتابعة إلى كتابة الروشتة (Rx)', 'Save & Continue to Prescription (Rx)')}</span>
-              {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-            </button>
+          {/* الحالة B: الروشتة الطبية (شاشة مستقلة ومركزة) */}
+          <div className={activeTab === 'prescription' ? 'space-y-6 print:hidden' : 'hidden'}>
+            <PrescriptionView
+              examData={examData}
+              patient={effectivePatient}
+              doctor={doctor}
+              onChange={setExamData}
+              onBackToExam={() => {
+                setActiveTab('exam');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSave={() => handleSave(true)}
+              onFinish={handleFinish}
+              onPrintRx={handlePrintRx}
+              externalPrintRequest={externalRxPrintReq}
+              isSaving={isSaving}
+              isFinishing={isFinishing}
+              fontScale={examFontScale}
+            />
           </div>
         </div>
-      </div>
-
-      {/* الحالة B: الروشتة الطبية (شاشة مستقلة ومركزة) */}
-      <div className={activeTab === 'prescription' ? 'space-y-6 print:hidden' : 'hidden'}>
-        <PrescriptionView
-          examData={examData}
-          patient={effectivePatient}
-          doctor={doctor}
-          onChange={setExamData}
-          onBackToExam={() => {
-            setActiveTab('exam');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onSave={() => handleSave(true)}
-          onFinish={handleFinish}
-          onPrintRx={handlePrintRx}
-          externalPrintRequest={externalRxPrintReq}
-          isSaving={isSaving}
-          isFinishing={isFinishing}
-          fontScale={examFontScale}
-        />
       </div>
 
       {/* ============================================================== */}

@@ -20,6 +20,7 @@ interface EntPaperSheetProps {
   onChange: (updater: (prev: EntExaminationData) => EntExaminationData) => void;
   onFileNoCommit?: (nextFileNo: string) => void;
   onGoToPrescription?: () => void;
+  onJumpToSection?: (sectionId: string, focusSelector?: string) => void;
   patientRxHistory?: any[];
   currentVisitId?: string;
   currentAppointmentId?: string;
@@ -129,12 +130,13 @@ export function EntPaperSheet({
   onChange,
   onFileNoCommit,
   onGoToPrescription,
+  onJumpToSection,
   patientRxHistory = [],
   currentVisitId,
   currentAppointmentId,
   isPrintOnly = false,
   fontScale = 100,
-  onFontScaleChange,
+  onFontScaleChange: _onFontScaleChange,
 }: EntPaperSheetProps) {
   // تجميع أسماء الأدوية فقط بدون تركيز أو جرعة أو تكرار مرتبة بتاريخ الروشتة
   const treatmentDrugsByDate = useMemo(() => {
@@ -219,8 +221,19 @@ export function EntPaperSheet({
     }
   };
 
+  const onJumpToSectionRef = React.useRef(onJumpToSection);
+  onJumpToSectionRef.current = onJumpToSection;
+
   // الاستماع لاختصارات لوحة المفاتيح H, E, D, V أو Alt+H, Alt+E, Alt+D, Alt+V
   useEffect(() => {
+    const triggerJump = (sectionId: string, focusSelector?: string) => {
+      if (onJumpToSectionRef.current) {
+        onJumpToSectionRef.current(sectionId, focusSelector);
+      } else {
+        jumpToSection(sectionId, focusSelector);
+      }
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const targetTag = (e.target as HTMLElement)?.tagName?.toUpperCase();
       const isInputFocused =
@@ -235,25 +248,25 @@ export function EntPaperSheet({
 
       if (match('H')) {
         e.preventDefault();
-        jumpToSection('section-history', 'textarea');
+        triggerJump('section-history', 'textarea');
       } else if (match('E')) {
         e.preventDefault();
-        jumpToSection('section-examination', 'input, textarea');
+        triggerJump('section-examination', 'input, textarea');
       } else if (match('N')) {
         e.preventDefault();
-        jumpToSection('section-nose', 'input, textarea');
+        triggerJump('section-nose', 'input, textarea');
       } else if (match('L')) {
         e.preventDefault();
-        jumpToSection('section-larynx', 'input, textarea');
+        triggerJump('section-larynx', 'input, textarea');
       } else if (match('D')) {
         e.preventDefault();
-        jumpToSection('section-diagnosis', 'textarea, input');
+        triggerJump('section-diagnosis', 'textarea, input');
       } else if (match('V')) {
         e.preventDefault();
-        jumpToSection('section-visits', 'textarea, input');
+        triggerJump('section-visits', 'textarea, input');
       } else if (match('C') && !isInputFocused) {
         e.preventDefault();
-        jumpToSection('section-complaint', 'textarea');
+        triggerJump('section-complaint', 'textarea');
       }
     };
 
@@ -581,150 +594,9 @@ export function EntPaperSheet({
         className={
           isPrintOnly
             ? 'w-full text-black font-serif select-text space-y-0 p-0 m-0 relative'
-            : 'w-full text-black font-serif select-text flex flex-col md:flex-row items-start gap-2 print:block print:space-y-0 print:p-0 print:m-0 relative'
+            : 'w-full text-black font-serif select-text space-y-8 print:space-y-0 print:p-0 print:m-0 relative'
         }
       >
-      {/* 🚀 شريط التنقل والاختصارات السريعة - مصغر ومتجاوب بدون تغطية ورقة الكشف في أي شاشة */}
-      {!isPrintOnly && (
-        <aside
-          aria-label="اختصارات الانتقال السريع"
-          className="sticky top-[62px] md:top-20 z-30 print:hidden shrink-0 w-full md:w-9 flex flex-row md:flex-col flex-wrap items-center justify-center gap-1 p-1 md:py-1.5 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-md transition-all"
-        >
-          <div className="text-[8px] font-black text-slate-400 uppercase tracking-wider px-1 md:pb-1 md:border-b border-slate-200 text-center select-none font-sans">
-            JUMP
-          </div>
-
-          {/* H -> History of present illness */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-history', 'textarea')}
-            title="History of present illness (اضغط H أو Alt+H)"
-            className="group relative w-7 h-7 rounded-lg bg-sky-50 hover:bg-sky-600 hover:text-white text-sky-800 border border-sky-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>H</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              History of present illness (H)
-            </span>
-          </button>
-
-          {/* E -> Examination */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-examination', 'input, textarea')}
-            title="Examination (اضغط E أو Alt+E)"
-            className="group relative w-7 h-7 rounded-lg bg-emerald-50 hover:bg-[#0B7B5E] hover:text-white text-[#0B7B5E] border border-emerald-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>E</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Examination (E)
-            </span>
-          </button>
-
-          {/* N -> Nose */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-nose', 'input, textarea')}
-            title="Nose Examination (اضغط N أو Alt+N)"
-            className="group relative w-7 h-7 rounded-lg bg-orange-50 hover:bg-orange-600 hover:text-white text-orange-800 border border-orange-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>N</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Nose (N)
-            </span>
-          </button>
-
-          {/* L -> Larynx */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-larynx', 'input, textarea')}
-            title="Larynx & Head & Neck (اضغط L أو Alt+L)"
-            className="group relative w-7 h-7 rounded-lg bg-teal-50 hover:bg-teal-600 hover:text-white text-teal-800 border border-teal-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>L</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Larynx &amp; Head &amp; Neck (L)
-            </span>
-          </button>
-
-          {/* D -> Diagnosis */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-diagnosis', 'textarea, input')}
-            title="Diagnosis (اضغط D أو Alt+D)"
-            className="group relative w-7 h-7 rounded-lg bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-800 border border-purple-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>D</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Diagnosis (D)
-            </span>
-          </button>
-
-          {/* V -> Visits History */}
-          <button
-            type="button"
-            onClick={() => jumpToSection('section-visits', 'textarea, input')}
-            title="Visits History (اضغط V أو Alt+V)"
-            className="group relative w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border border-amber-200 flex items-center justify-center font-black text-xs font-sans transition-all cursor-pointer active:scale-95"
-          >
-            <span>V</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              Visits History (V)
-            </span>
-          </button>
-
-          {/* Rx -> الانتقال الفوري للروشتة */}
-          <button
-            type="button"
-            onClick={() => {
-              if (onGoToPrescription) {
-                onGoToPrescription();
-              } else {
-                const rxBtn = document.querySelector('[aria-label="الانتقال السريع للروشتة"] button') as HTMLButtonElement;
-                if (rxBtn) rxBtn.click();
-              }
-            }}
-            title="الروشتة الطبية (اضغط Alt+R)"
-            className="group relative w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-400 flex items-center justify-center font-black text-[10px] font-sans transition-all cursor-pointer shadow-xs active:scale-95 md:mt-0.5"
-          >
-            <span>Rx</span>
-            <span className="hidden md:block absolute left-full ml-2 px-2 py-1 bg-slate-900 text-white text-[10px] font-bold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity shadow-lg z-50 font-sans">
-              الروشتة الطبية (Alt+R)
-            </span>
-          </button>
-
-          {/* أزرار تكبير وتصغير حجم خط الاستمارة */}
-          {onFontScaleChange && (
-            <div className="flex flex-row md:flex-col items-center gap-1 md:pt-1 md:border-t border-slate-200 md:mt-0.5 pl-1 md:pl-0 border-l md:border-l-0 select-none font-sans">
-              <button
-                type="button"
-                onClick={() => onFontScaleChange(Math.min(140, fontScale + 10))}
-                title="تكبير خط الاستمارة (A+)"
-                className="w-7 h-6 rounded-md bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-200 flex items-center justify-center font-black text-[10px] transition-all cursor-pointer active:scale-95"
-              >
-                A+
-              </button>
-              <button
-                type="button"
-                onClick={() => onFontScaleChange(100)}
-                title="إعادة ضبط حجم الخط 100%"
-                className="text-[9px] font-black font-mono text-slate-600 hover:text-amber-800 transition-colors cursor-pointer px-0.5"
-              >
-                {fontScale}%
-              </button>
-              <button
-                type="button"
-                onClick={() => onFontScaleChange(Math.max(80, fontScale - 10))}
-                title="تصغير خط الاستمارة (A-)"
-                className="w-7 h-6 rounded-md bg-amber-50 hover:bg-amber-500 hover:text-white text-amber-900 border border-amber-200 flex items-center justify-center font-black text-[10px] transition-all cursor-pointer active:scale-95"
-              >
-                A-
-              </button>
-            </div>
-          )}
-        </aside>
-      )}
-
-      <div className="flex-1 min-w-0 w-full space-y-8 print:space-y-0">
 
       {/* ============================================================== */}
       {/* 📄 الورقة الأولى (Sheet 1) - مطابقة تماماً للصورة الأولى         */}
@@ -1652,7 +1524,6 @@ export function EntPaperSheet({
             <span className="font-black underline">{doctor?.name || 'د. إسلام عبدالله كريمة'}</span>
           </div>
         </div>
-      </div>
       </div>
     </div>
   </FontScaleContext.Provider>
