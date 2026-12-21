@@ -103,7 +103,7 @@ export async function saveAppointmentExaminationAction(
             concentration: item.concentration?.trim() || '',
             dose: item.dose?.trim() || 'حسب الإرشاد',
             frequency: item.frequency?.trim() || 'يومياً',
-            duration: item.duration?.trim() || 'أسبوع',
+            duration: item.duration?.trim() || '',
             instructions: item.instructions?.trim() || '',
             sortOrder: idx,
           })),

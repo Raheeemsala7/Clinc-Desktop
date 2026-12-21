@@ -1646,7 +1646,7 @@ export function PrescriptionView({
                                       ...it,
                                       dose: parsed.dose,
                                       frequency: parsed.frequency,
-                                      duration: parsed.duration || it.duration,
+                                      duration: parsed.duration,
                                       instructions: parsed.instructions || it.instructions,
                                     }
                                   : it

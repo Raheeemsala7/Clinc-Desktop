@@ -1020,6 +1020,30 @@ export function parseDoseShortcut(
   let rawDur = '';
   let rawTiming = '';
 
+  const isTimingToken = (tok: string) =>
+    /^[-+*~^!_]/.test(tok) ||
+    [
+      '*',
+      '~',
+      '!',
+      'r',
+      's',
+      'b',
+      '0',
+      '120',
+      '180',
+      'bw',
+      'h2o',
+      'with',
+      'before',
+      'after',
+      'sos',
+      'prn',
+      'water',
+      'ريق',
+      'نوم',
+    ].includes(tok.toLowerCase());
+
   if (clean.includes('/')) {
     const slashParts = clean.split('/').map((s) => s.trim()).filter(Boolean);
     if (slashParts.length >= 2) {
@@ -1027,12 +1051,8 @@ export function parseDoseShortcut(
       rawF = slashParts[1];
       if (slashParts.length === 3) {
         const p2 = slashParts[2];
-        // هل الجزء الثالث رمز توقيت مباشر مثل * أو ~ أو ! أو -30 أو +120 أو 120 أو كلمة ريق؟
-        const isDirectTiming =
-          /^[-+*~^!_]/.test(p2) ||
-          ['*', '~', '!', 'r', 's', 'b', '0', '120', '180', 'ريق', 'نوم'].includes(p2.toLowerCase());
-
-        if (isDirectTiming) {
+        // هل الجزء الثالث رمز توقيت مباشر مثل * أو ~ أو ! أو -30 أو +120 أو bw أو h2o؟
+        if (isTimingToken(p2)) {
           rawDur = '';
           rawTiming = p2;
         } else {
@@ -1058,7 +1078,7 @@ export function parseDoseShortcut(
       rawF = parts[1];
       if (parts.length === 3) {
         const p2 = parts[2];
-        if (/^[-+*~^!_]/.test(p2) || ['*', '~', '!', 'r', 's', 'b', '0', '120', '180'].includes(p2.toLowerCase())) {
+        if (isTimingToken(p2)) {
           rawDur = '';
           rawTiming = p2;
         } else {
@@ -1118,21 +1138,23 @@ export function parseDoseShortcut(
     frequency = formatFrequency(rawF);
   }
 
-  // 3. ترجمة المدة
+  // 3. ترجمة المدة (فقط إذا كتب الطبيب مدة صريحة أكبر من 0، وإلا تبقى فارغة)
   let duration = '';
   if (rawDur !== undefined && rawDur !== null && rawDur !== '') {
     const durNum = parseInt(rawDur, 10);
     if (!isNaN(durNum)) {
-      if (durNum === 1) duration = 'يوم واحد';
-      else if (durNum === 2) duration = 'يومين';
-      else if (durNum === 3) duration = 'لمدة 3 أيام';
-      else if (durNum === 5) duration = 'لمدة 5 أيام';
-      else if (durNum === 7) duration = 'لمدة أسبوع';
-      else if (durNum === 10) duration = 'لمدة 10 أيام';
-      else if (durNum === 14) duration = 'لمدة أسبوعين';
-      else if (durNum === 30) duration = 'لمدة شهر';
-      else if (durNum <= 10) duration = `لمدة ${durNum} أيام`;
-      else duration = `لمدة ${durNum} يوماً`;
+      if (durNum > 0) {
+        if (durNum === 1) duration = 'يوم واحد';
+        else if (durNum === 2) duration = 'يومين';
+        else if (durNum === 3) duration = 'لمدة 3 أيام';
+        else if (durNum === 5) duration = 'لمدة 5 أيام';
+        else if (durNum === 7) duration = 'لمدة أسبوع';
+        else if (durNum === 10) duration = 'لمدة 10 أيام';
+        else if (durNum === 14) duration = 'لمدة أسبوعين';
+        else if (durNum === 30) duration = 'لمدة شهر';
+        else if (durNum <= 10) duration = `لمدة ${durNum} أيام`;
+        else duration = `لمدة ${durNum} يوماً`;
+      }
     } else {
       duration = formatDuration(rawDur);
     }

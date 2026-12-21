@@ -9,7 +9,7 @@ export interface IPrescriptionItem {
   concentration?: string;
   dose: string;
   frequency: string;
-  duration: string;
+  duration?: string;
   instructions?: string;
   sortOrder: number;
 }
@@ -46,7 +46,7 @@ const PrescriptionItemSchema = new Schema(
     concentration: { type: String },
     dose: { type: String, required: true },
     frequency: { type: String, required: true },
-    duration: { type: String, required: true },
+    duration: { type: String, default: '' },
     instructions: { type: String },
     sortOrder: { type: Number, default: 0 },
   },

@@ -509,7 +509,7 @@ export function DrugsManagementView() {
         ...prev,
         dose: parsed.dose,
         frequency: parsed.frequency,
-        duration: parsed.duration || prev.duration,
+        duration: parsed.duration,
         instructions: parsed.instructions || prev.instructions,
       }));
       toast.success(tr(`✓ تمت ترجمة الاختصار: ${parsed.summary}`, `✓ Shortcut applied: ${parsed.summary}`));

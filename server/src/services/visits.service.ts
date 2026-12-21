@@ -114,7 +114,7 @@ export class VisitsService {
             concentration: it.concentration?.trim() || null,
             dose: it.dose?.trim() || 'حسب الإرشاد',
             frequency: it.frequency?.trim() || 'يومياً',
-            duration: it.duration?.trim() || 'أسبوع',
+            duration: it.duration?.trim() || '',
             instructions: it.instructions?.trim() || null,
             sortOrder: sIdx,
           }));
@@ -276,7 +276,7 @@ export class VisitsService {
       concentration: item.concentration?.trim() || null,
       dose: item.dose?.trim() || 'حسب الإرشاد',
       frequency: item.frequency?.trim() || 'يومياً',
-      duration: item.duration?.trim() || 'أسبوع',
+      duration: item.duration?.trim() || '',
       instructions: item.instructions?.trim() || null,
       sortOrder: item.sortOrder ?? idx,
     }));
