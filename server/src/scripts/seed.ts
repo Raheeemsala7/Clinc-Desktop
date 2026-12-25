@@ -127,8 +127,11 @@ export async function ensureSeedData() {
     ),
     ...drugs.map((drugName) =>
       Drug.findOneAndUpdate(
-        { name: drugName.toLowerCase().trim() },
-        { name: drugName.toLowerCase().trim(), isActive: true, $setOnInsert: { usageCount: 5 } },
+        { name: drugName.toLowerCase().trim(), form: 'Tablet' },
+        {
+          $setOnInsert: { name: drugName.toLowerCase().trim(), form: 'Tablet', usageCount: 0 },
+          $set: { isActive: true },
+        },
         { upsert: true },
       ),
     ),
