@@ -1,19 +1,25 @@
 "use server";
 
-import { decode } from "next-auth/jwt"
-import { cookies } from "next/headers"
+import { cache } from "react";
+import { decode } from "next-auth/jwt";
+import { cookies } from "next/headers";
 
-export async function getNextAuthToken() {
-    const cookiesStore = await cookies()
-    const token = cookiesStore.get(process.env.NEXT_AUTH_SESSION_COOKIE_NAME!)?.value
+const readDecodedTokenCached = cache(async () => {
+    const cookiesStore = await cookies();
+    const token = cookiesStore.get(process.env.NEXT_AUTH_SESSION_COOKIE_NAME!)?.value;
+    if (!token) return null;
 
     try {
         const jwt = await decode({
             token,
             secret: process.env.NEXTAUTH_SECRET!,
-        })
-        return jwt
+        });
+        return jwt;
     } catch {
-        return null
+        return null;
     }
+});
+
+export async function getNextAuthToken() {
+    return readDecodedTokenCached();
 }

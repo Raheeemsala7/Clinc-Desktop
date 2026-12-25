@@ -84,3 +84,4 @@ const ClinicNoteSchema = new Schema(
 
 export const ClinicNote =
   mongoose.models.ClinicNote || mongoose.model<IClinicNote>('ClinicNote', ClinicNoteSchema);
+

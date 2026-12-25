@@ -33,9 +33,9 @@ export async function ensureSeedData() {
 
   for (const u of usersToSeed) {
     const existing = await User.findOne({ username: u.username });
-    const passwordHash = await argon2.hash(u.password);
 
     if (!existing) {
+      const passwordHash = await argon2.hash(u.password);
       const user = await User.create({
         name: u.name,
         username: u.username,
@@ -53,24 +53,34 @@ export async function ensureSeedData() {
         );
       }
     } else {
-      existing.passwordHash = passwordHash;
-      existing.isActive = true;
-      existing.name = u.name;
-      existing.role = u.role as any;
-      await existing.save();
-      console.log(`Updated existing user: ${u.username} (${u.role}) [ID: ${existing.id}]`);
+      let needsSave = false;
+      if (!existing.passwordHash) {
+        existing.passwordHash = await argon2.hash(u.password);
+        needsSave = true;
+      }
+      if (!existing.isActive) {
+        existing.isActive = true;
+        needsSave = true;
+      }
+      if (needsSave) {
+        await existing.save();
+        console.log(`Updated existing user: ${u.username} (${u.role}) [ID: ${existing.id}]`);
+      }
 
       if (u.role === 'DOCTOR') {
-        await DoctorStatus.findByIdAndUpdate(
-          existing.id,
-          { _id: existing.id, status: 'AVAILABLE' },
-          { upsert: true },
-        );
+        const hasStatus = await DoctorStatus.exists({ _id: existing.id });
+        if (!hasStatus) {
+          await DoctorStatus.findByIdAndUpdate(
+            existing.id,
+            { _id: existing.id, status: 'AVAILABLE' },
+            { upsert: true },
+          );
+        }
       }
     }
   }
 
-  // 2. Seed Settings
+  // 2. Seed Settings, 3. Expense Categories, 4. Popular Drugs (parallelized for fast startup)
   const settingsToSeed: Record<string, string> = {
     clinicName: 'عيادة النور التخصصية',
     doctorDisplayName: 'د. أحمد مصطفى',
@@ -83,15 +93,6 @@ export async function ensureSeedData() {
     receptionMonthlyExpenseLimit: '1000',
   };
 
-  for (const [key, value] of Object.entries(settingsToSeed)) {
-    await Setting.findByIdAndUpdate(
-      key,
-      { _id: key, value },
-      { upsert: true },
-    );
-  }
-
-  // 3. Seed Expense Categories
   const categories = [
     'مستلزمات طبية وأدوية',
     'أدوات مكتبية ومطبوعات',
@@ -100,15 +101,6 @@ export async function ensureSeedData() {
     'مصروفات نثرية وضيافة',
   ];
 
-  for (const catName of categories) {
-    await ExpenseCategory.findOneAndUpdate(
-      { name: catName },
-      { name: catName, isActive: true },
-      { upsert: true },
-    );
-  }
-
-  // 4. Seed Popular Drugs
   const drugs = [
     'Panadol Extra 500mg',
     'Augmentin 1g',
@@ -122,13 +114,25 @@ export async function ensureSeedData() {
     'Tobrex Eye Drops',
   ];
 
-  for (const drugName of drugs) {
-    await Drug.findOneAndUpdate(
-      { name: drugName.toLowerCase().trim() },
-      { name: drugName.toLowerCase().trim(), isActive: true, $setOnInsert: { usageCount: 5 } },
-      { upsert: true },
-    );
-  }
+  await Promise.all([
+    ...Object.entries(settingsToSeed).map(([key, value]) =>
+      Setting.findByIdAndUpdate(key, { _id: key, value }, { upsert: true }),
+    ),
+    ...categories.map((catName) =>
+      ExpenseCategory.findOneAndUpdate(
+        { name: catName },
+        { name: catName, isActive: true },
+        { upsert: true },
+      ),
+    ),
+    ...drugs.map((drugName) =>
+      Drug.findOneAndUpdate(
+        { name: drugName.toLowerCase().trim() },
+        { name: drugName.toLowerCase().trim(), isActive: true, $setOnInsert: { usageCount: 5 } },
+        { upsert: true },
+      ),
+    ),
+  ]);
 
   console.log('✅ [SEED] Database Seed Verified & Ready.');
 }

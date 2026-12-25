@@ -7,6 +7,7 @@ export interface AppConfig {
   serverIp: string;
   serverPort: number;
   lastConnectedAt?: string;
+  disableHardwareAcceleration?: boolean;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
