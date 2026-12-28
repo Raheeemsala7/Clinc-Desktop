@@ -137,12 +137,13 @@ export class ProcessSupervisor {
   static async waitForServiceReady(
     port: number,
     host = '127.0.0.1',
-    timeoutMs = 90000,
+    timeoutMs = 120000,
     child: ChildProcess | null = null,
     healthPath?: string
   ): Promise<{ ready: boolean; exitedEarly: boolean; exitCode: number | null }> {
     const startTime = Date.now();
     let attempt = 0;
+    let lastHttpProbeAt = 0;
     while (Date.now() - startTime < timeoutMs) {
       if (child && child.exitCode !== null) {
         return { ready: false, exitedEarly: true, exitCode: child.exitCode };
@@ -153,9 +154,13 @@ export class ProcessSupervisor {
         if (!healthPath) {
           return { ready: true, exitedEarly: false, exitCode: null };
         }
-        const ok = await this.isHttpHealthy(port, healthPath);
-        if (ok) {
-          return { ready: true, exitedEarly: false, exitCode: null };
+        const now = Date.now();
+        if (now - lastHttpProbeAt >= 500) {
+          lastHttpProbeAt = now;
+          const ok = await this.isHttpHealthy(port, healthPath);
+          if (ok) {
+            return { ready: true, exitedEarly: false, exitCode: null };
+          }
         }
       }
 
@@ -169,7 +174,7 @@ export class ProcessSupervisor {
       }
 
       attempt++;
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 200));
     }
     return {
       ready: false,
@@ -209,7 +214,8 @@ export class ProcessSupervisor {
 
   static async isHttpHealthy(port: number, path = '/health'): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
-      const req = http.get({ host: '127.0.0.1', port, path, timeout: 1500 }, (res) => {
+      const req = http.get({ host: '127.0.0.1', port, path, timeout: 3500 }, (res) => {
+        res.resume();
         resolve(Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 500));
       });
       req.on('error', () => resolve(false));
