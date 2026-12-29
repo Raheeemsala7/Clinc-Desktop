@@ -21,6 +21,8 @@ export interface EndoscopyAgentStatus {
   lastSeenAt: string | null;
   watchFolder: string | null;
   pendingCount: number;
+  serverLanIps?: string[];
+  serverPort?: number;
 }
 
 export interface EndoscopyAgentFileItem {

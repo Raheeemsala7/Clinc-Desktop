@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Medora Endoscopy Agent — Zero-dependency LAN Watcher, Remote Browser & HTTP Range Video Streamer
- * Runs silently on the Endoscopy PC:
- *   1. Watches the doctor-chosen folder for newly saved MP4/WebM/MOV videos.
- *   2. Waits until the endoscope software finishes writing & releases the file lock.
- *   3. Notifies Medora Server (metadata only, <1KB — zero disk copy on the laptop).
- *   4. Streams videos directly over LAN using HTTP 206 Range Requests.
- *   5. Lets the doctor change the watched folder remotely or locally AND browse/select existing videos.
+ * Medora Endoscopy Agent — Zero-dependency LAN Auto-Discovery Watcher & HTTP Range Video Streamer
+ * Features:
+ *   1. Automatically discovers Dr. Eslam's Medora Laptop IP on the clinic LAN (even if DHCP IP changes!).
+ *   2. Watches the doctor-chosen folder for newly saved MP4/WebM/MOV videos.
+ *   3. Waits until the endoscope software finishes writing & releases the file lock.
+ *   4. Notifies Medora Server (metadata only, <1KB — zero disk copy on the laptop).
+ *   5. Streams videos directly over LAN using HTTP 206 Range Requests on port 8000.
+ *   6. Supports remote folder browsing/changing and listing existing videos from inside Medora.
  */
 
 const fs = require('fs');
@@ -46,25 +47,41 @@ function loadConfig() {
     }
   }
 
+  const rawServer = String(cli.server || fileCfg.medoraServerUrl || 'auto').trim().replace(/\/+$/, '');
+  const autoDiscovery =
+    rawServer.toLowerCase() === 'auto'
+      ? true
+      : fileCfg.autoDiscovery !== undefined
+        ? Boolean(fileCfg.autoDiscovery)
+        : true;
+
   return {
     watchFolder: path.resolve(cli.folder || fileCfg.watchFolder || 'D:\\TestEndoscopy'),
-    medoraServerUrl: String(cli.server || fileCfg.medoraServerUrl || 'http://127.0.0.1:4000').replace(/\/+$/, ''),
-    agentPort: Number(cli.port || fileCfg.agentPort || 5050),
+    medoraServerUrl: rawServer.toLowerCase() === 'auto' ? '' : rawServer,
+    medoraServerPort: Number(cli['server-port'] || fileCfg.medoraServerPort || 4000),
+    autoDiscovery,
+    agentPort: Number(cli.port || fileCfg.agentPort || 8000),
     secretKey: String(cli.secret || fileCfg.secretKey || 'medora-endoscopy-local-2026'),
     scanExisting: Boolean(cli['scan-existing'] || fileCfg.scanExisting || false),
     stabilityWaitMs: Number(fileCfg.stabilityWaitMs || 2000),
     pollIntervalMs: Number(fileCfg.pollIntervalMs || 3000),
-    heartbeatIntervalMs: Number(fileCfg.heartbeatIntervalMs || 45000),
+    heartbeatIntervalMs: Number(fileCfg.heartbeatIntervalMs || 30000),
   };
 }
 
 const config = loadConfig();
 
+let medoraConnected = false;
+let failedHeartbeats = 0;
+let isDiscovering = false;
+
 function saveConfigFile() {
   try {
     const toWrite = {
       watchFolder: config.watchFolder,
-      medoraServerUrl: config.medoraServerUrl,
+      medoraServerUrl: config.medoraServerUrl || 'auto',
+      medoraServerPort: config.medoraServerPort,
+      autoDiscovery: config.autoDiscovery,
       agentPort: config.agentPort,
       secretKey: config.secretKey,
     };
@@ -74,24 +91,34 @@ function saveConfigFile() {
   }
 }
 
-function detectAdvertiseHost() {
-  try {
-    const serverHost = new URL(config.medoraServerUrl).hostname;
-    if (serverHost === '127.0.0.1' || serverHost === 'localhost') {
-      return '127.0.0.1';
-    }
-  } catch {}
-
+function getLanIpv4Interfaces() {
   const nets = os.networkInterfaces();
   const candidates = [];
   for (const name of Object.keys(nets)) {
     for (const iface of nets[name] || []) {
       if (iface.family === 'IPv4' && !iface.internal) {
-        candidates.push({ name, address: iface.address });
+        candidates.push({ name, address: iface.address, netmask: iface.netmask });
       }
     }
   }
+  return candidates;
+}
 
+function detectAdvertiseHost() {
+  if (config.medoraServerUrl) {
+    try {
+      const serverHost = new URL(config.medoraServerUrl).hostname;
+      if (serverHost === '127.0.0.1' || serverHost === 'localhost') {
+        return '127.0.0.1';
+      }
+      // Prefer an interface on the exact same /24 subnet as Medora Server
+      const prefix = serverHost.split('.').slice(0, 3).join('.') + '.';
+      const sameSubnet = getLanIpv4Interfaces().find((c) => c.address.startsWith(prefix));
+      if (sameSubnet) return sameSubnet.address;
+    } catch {}
+  }
+
+  const candidates = getLanIpv4Interfaces();
   const preferred =
     candidates.find((c) => /^192\.168\./.test(c.address)) ||
     candidates.find((c) => /^10\./.test(c.address)) ||
@@ -103,6 +130,119 @@ function detectAdvertiseHost() {
 
 function getAgentUrl() {
   return `http://${detectAdvertiseHost()}:${config.agentPort}`;
+}
+
+function probeMedoraHealth(baseUrl, timeoutMs = 600) {
+  return new Promise((resolve) => {
+    try {
+      const target = new URL('/health', baseUrl);
+      const client = target.protocol === 'https:' ? https : http;
+      const req = client.get(
+        {
+          hostname: target.hostname,
+          port: target.port || (target.protocol === 'https:' ? 443 : 80),
+          path: target.pathname,
+          timeout: timeoutMs,
+        },
+        (res) => {
+          if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+            res.resume();
+            resolve(false);
+            return;
+          }
+          let raw = '';
+          res.on('data', (c) => {
+            raw += c;
+            if (raw.length > 4096) res.destroy();
+          });
+          res.on('end', () => {
+            try {
+              const json = JSON.parse(raw);
+              const svc = String(json?.payload?.service || '');
+              const ok =
+                svc.toLowerCase().includes('clinic management api') ||
+                (json?.status === true && json?.payload?.status === 'ok');
+              resolve(ok);
+            } catch {
+              resolve(false);
+            }
+          });
+        }
+      );
+      req.on('error', () => resolve(false));
+      req.on('timeout', () => {
+        req.destroy();
+        resolve(false);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function discoverMedoraServer() {
+  if (isDiscovering) return null;
+  isDiscovering = true;
+
+  try {
+    const port = config.medoraServerPort || 4000;
+    console.log(`🔎 [DISCOVER] Searching LAN for Medora Server on port ${port}...`);
+
+    // 1. Check currently configured URL first (if any)
+    if (config.medoraServerUrl) {
+      if (await probeMedoraHealth(config.medoraServerUrl, 800)) {
+        return config.medoraServerUrl;
+      }
+    }
+
+    // 2. Check localhost first (fast single-PC test mode)
+    const localUrl = `http://127.0.0.1:${port}`;
+    if (await probeMedoraHealth(localUrl, 450)) {
+      console.log(`✅ [DISCOVER] Found Medora locally at ${localUrl}`);
+      config.medoraServerUrl = localUrl;
+      saveConfigFile();
+      return localUrl;
+    }
+
+    // 3. Scan active private LAN /24 subnets in fast parallel batches
+    const interfaces = getLanIpv4Interfaces();
+    const seenPrefixes = new Set();
+    const candidateHosts = [];
+
+    for (const iface of interfaces) {
+      const parts = iface.address.split('.');
+      if (parts.length !== 4) continue;
+      const prefix = `${parts[0]}.${parts[1]}.${parts[2]}`;
+      if (seenPrefixes.has(prefix)) continue;
+      seenPrefixes.add(prefix);
+
+      for (let last = 1; last <= 254; last++) {
+        const ip = `${prefix}.${last}`;
+        if (ip === iface.address) continue;
+        candidateHosts.push(`http://${ip}:${port}`);
+      }
+    }
+
+    const BATCH_SIZE = 48;
+    for (let i = 0; i < candidateHosts.length; i += BATCH_SIZE) {
+      const batch = candidateHosts.slice(i, i + BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map(async (url) => ((await probeMedoraHealth(url, 550)) ? url : null))
+      );
+      const found = results.find(Boolean);
+      if (found) {
+        console.log(`✅ [DISCOVER] Auto-discovered Medora Server on LAN: ${found}`);
+        config.medoraServerUrl = found;
+        saveConfigFile();
+        return found;
+      }
+    }
+
+    console.warn('⚠️ [DISCOVER] Medora Server not found on LAN yet — will retry automatically.');
+    return null;
+  } finally {
+    isDiscovering = false;
+  }
 }
 
 function loadKnownFiles() {
@@ -155,6 +295,11 @@ function toRelativePosix(fullPath) {
 
 function postJsonToMedora(endpointPath, bodyObj) {
   return new Promise((resolve) => {
+    if (!config.medoraServerUrl) {
+      resolve({ ok: false, statusCode: 0, error: 'medoraServerUrl not discovered yet' });
+      return;
+    }
+
     try {
       const target = new URL(endpointPath, config.medoraServerUrl);
       const payload = JSON.stringify(bodyObj);
@@ -206,15 +351,46 @@ function postJsonToMedora(endpointPath, bodyObj) {
 }
 
 async function sendHeartbeat() {
+  if (!config.medoraServerUrl && config.autoDiscovery) {
+    await discoverMedoraServer();
+  }
+
   const res = await postJsonToMedora('/api/v1/endoscopy/agent/heartbeat', {
     agentUrl: getAgentUrl(),
     watchFolder: config.watchFolder,
   });
+
   if (res.ok) {
+    medoraConnected = true;
+    failedHeartbeats = 0;
     console.log(`💚 [HEARTBEAT] Connected to Medora (${config.medoraServerUrl}) as ${getAgentUrl()}`);
-  } else {
-    console.warn(`⚠️ [HEARTBEAT] Medora unreachable (${res.error || res.statusCode}) — will retry`);
+    return true;
   }
+
+  medoraConnected = false;
+  failedHeartbeats += 1;
+  console.warn(
+    `⚠️ [HEARTBEAT] Medora unreachable (${config.medoraServerUrl || 'auto'}: ${res.error || res.statusCode})`
+  );
+
+  // If current IP stops responding, automatically scan LAN for Medora's new DHCP IP!
+  if (config.autoDiscovery && failedHeartbeats >= 1) {
+    const found = await discoverMedoraServer();
+    if (found) {
+      const retry = await postJsonToMedora('/api/v1/endoscopy/agent/heartbeat', {
+        agentUrl: getAgentUrl(),
+        watchFolder: config.watchFolder,
+      });
+      if (retry.ok) {
+        medoraConnected = true;
+        failedHeartbeats = 0;
+        console.log(`💚 [HEARTBEAT] Re-connected automatically to ${found} as ${getAgentUrl()}`);
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 function walkFolder(dir, results = [], maxFiles = 2000) {
@@ -314,11 +490,15 @@ function scheduleFileCheck(fullPath) {
       clearInterval(active.timer);
       pendingStability.delete(key);
 
+      if (!config.medoraServerUrl && config.autoDiscovery) {
+        await discoverMedoraServer();
+      }
+
       console.log(
         `📤 [NOTIFY] Sending video link to Medora: ${relPath} (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`
       );
 
-      const res = await postJsonToMedora('/api/v1/endoscopy/agent/incoming', {
+      let res = await postJsonToMedora('/api/v1/endoscopy/agent/incoming', {
         relativePath: relPath,
         fileName: path.basename(fullPath),
         fileSize: stat.size,
@@ -326,6 +506,20 @@ function scheduleFileCheck(fullPath) {
         agentUrl: getAgentUrl(),
         watchFolder: config.watchFolder,
       });
+
+      if (!res.ok && config.autoDiscovery) {
+        const found = await discoverMedoraServer();
+        if (found) {
+          res = await postJsonToMedora('/api/v1/endoscopy/agent/incoming', {
+            relativePath: relPath,
+            fileName: path.basename(fullPath),
+            fileSize: stat.size,
+            recordedAt: stat.mtime.toISOString(),
+            agentUrl: getAgentUrl(),
+            watchFolder: config.watchFolder,
+          });
+        }
+      }
 
       if (res.ok) {
         reportedFiles.add(key);
@@ -358,8 +552,6 @@ function startWatcher(isSwitch = false) {
     console.log(`📁 [WATCH] Created watch folder: ${config.watchFolder}`);
   }
 
-  // Mark pre-existing videos in this folder as known so switching folder doesn't spam toasts
-  // (The doctor can browse & select any existing video via the "اختيار من جهاز المنظار" button!)
   const initialFiles = walkFolder(config.watchFolder);
   if (!config.scanExisting || isSwitch) {
     let seededCount = 0;
@@ -563,24 +755,26 @@ function startStreamingServer() {
   const server = http.createServer(async (req, res) => {
     const parsedUrl = new URL(req.url || '/', `http://127.0.0.1:${config.agentPort}`);
 
-    // 1. Health check
+    // 1. Health check (includes auto-discovered Medora server URL)
     if (parsedUrl.pathname === '/health' && req.method === 'GET') {
       sendJson(res, 200, {
         ok: true,
         watchFolder: config.watchFolder,
         agentUrl: getAgentUrl(),
+        medoraServerUrl: config.medoraServerUrl || 'auto',
+        medoraConnected,
+        autoDiscovery: config.autoDiscovery,
         uptimeSeconds: Math.floor(process.uptime()),
       });
       return;
     }
 
-    // All remaining endpoints require shared secret
     if (!isAuthorized(req)) {
       sendJson(res, 401, { status: false, message: 'Unauthorized' });
       return;
     }
 
-    // 2. Browse directories on Endoscopy PC (so doctor can visually pick the folder!)
+    // 2. Browse directories on Endoscopy PC
     if (parsedUrl.pathname === '/browse' && req.method === 'GET') {
       try {
         const dirParam = parsedUrl.searchParams.get('path') || '';
@@ -592,38 +786,58 @@ function startStreamingServer() {
       return;
     }
 
-    // 3. Update watchFolder live and persist to config.json
+    // 3. Update watchFolder and/or medoraServerUrl live and persist to config.json
     if (parsedUrl.pathname === '/config' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const nextFolderRaw = String(body.watchFolder || '').trim();
-        if (!nextFolderRaw) {
-          sendJson(res, 400, { status: false, message: 'يرجى تحديد مسار المجلد' });
-          return;
+        let changed = false;
+
+        if (body.watchFolder !== undefined && String(body.watchFolder).trim()) {
+          const resolvedFolder = path.resolve(String(body.watchFolder).trim());
+          if (!fs.existsSync(resolvedFolder)) {
+            fs.mkdirSync(resolvedFolder, { recursive: true });
+          }
+          const stat = fs.statSync(resolvedFolder);
+          if (!stat.isDirectory()) {
+            sendJson(res, 400, { status: false, message: 'المسار المحدد ليس مجلداً صالحاً' });
+            return;
+          }
+          config.watchFolder = resolvedFolder;
+          startWatcher(true);
+          changed = true;
+          console.log(`📁 [CONFIG] Switched watchFolder live to: ${config.watchFolder}`);
         }
-        const resolvedFolder = path.resolve(nextFolderRaw);
-        if (!fs.existsSync(resolvedFolder)) {
-          fs.mkdirSync(resolvedFolder, { recursive: true });
+
+        if (body.medoraServerUrl !== undefined) {
+          const nextServer = String(body.medoraServerUrl).trim().replace(/\/+$/, '');
+          if (nextServer.toLowerCase() === 'auto' || nextServer === '') {
+            config.medoraServerUrl = '';
+            config.autoDiscovery = true;
+          } else {
+            config.medoraServerUrl = /^https?:\/\//i.test(nextServer)
+              ? nextServer
+              : `http://${nextServer}:${config.medoraServerPort}`;
+          }
+          changed = true;
+          console.log(`🌐 [CONFIG] Updated medoraServerUrl to: ${config.medoraServerUrl || 'auto'}`);
         }
-        const stat = fs.statSync(resolvedFolder);
-        if (!stat.isDirectory()) {
-          sendJson(res, 400, { status: false, message: 'المسار المحدد ليس مجلداً صالحاً' });
+
+        if (!changed) {
+          sendJson(res, 400, { status: false, message: 'يرجى تحديد مسار المجلد أو عنوان السيرفر' });
           return;
         }
 
-        config.watchFolder = resolvedFolder;
         saveConfigFile();
-        startWatcher(true);
         void sendHeartbeat();
 
-        console.log(`📁 [CONFIG] Switched watchFolder live to: ${config.watchFolder}`);
         sendJson(res, 200, {
           status: true,
           payload: {
             watchFolder: config.watchFolder,
             agentUrl: getAgentUrl(),
+            medoraServerUrl: config.medoraServerUrl || 'auto',
           },
-          message: 'تم تحديث مجلد فيديوهات المنظار بنجاح',
+          message: 'تم تحديث إعدادات جهاز المنظار بنجاح',
         });
       } catch (err) {
         sendJson(res, 400, { status: false, message: err.message || 'تعذر تحديث الإعدادات' });
@@ -631,7 +845,7 @@ function startStreamingServer() {
       return;
     }
 
-    // 4. List existing videos on Endoscopy PC so doctor can pick & attach any video
+    // 4. List existing videos on Endoscopy PC
     if (parsedUrl.pathname === '/files' && req.method === 'GET') {
       try {
         const q = parsedUrl.searchParams.get('q') || '';
@@ -733,10 +947,12 @@ function startStreamingServer() {
     console.log('🎥 Medora Endoscopy Agent Running');
     console.log(`   • Watch Folder : ${config.watchFolder}`);
     console.log(`   • Stream Server: ${getAgentUrl()}`);
-    console.log(`   • Medora Server: ${config.medoraServerUrl}`);
+    console.log(`   • Medora Server: ${config.medoraServerUrl || 'AUTO-DISCOVERY (LAN Port ' + config.medoraServerPort + ')'}`);
     console.log('===============================================================');
-    sendHeartbeat();
-    setInterval(sendHeartbeat, config.heartbeatIntervalMs);
+    void sendHeartbeat();
+    setInterval(() => {
+      void sendHeartbeat();
+    }, config.heartbeatIntervalMs);
   });
 }
 

@@ -1,5 +1,6 @@
 import http from 'http';
 import https from 'https';
+import os from 'os';
 import path from 'path';
 import { Request, Response } from 'express';
 import { Appointment, EndoscopyVideo, IEndoscopyVideo, Patient, Setting } from '../models';
@@ -48,9 +49,27 @@ function normalizeRelativePath(rawPath: string): string {
 
 function normalizeAgentUrl(rawUrl?: string | null): string | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  let trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+  // السماح بكتابة الـ IP فقط مثل 192.168.1.50 أو 192.168.1.50:8000
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = trimmed.includes(':') ? `http://${trimmed}` : `http://${trimmed}:8000`;
+  }
   if (!/^https?:\/\/[^/\s]+$/i.test(trimmed)) return null;
   return trimmed;
+}
+
+function getServerLanIps(): string[] {
+  const nets = os.networkInterfaces();
+  const ips: string[] = [];
+  for (const name of Object.keys(nets)) {
+    for (const iface of nets[name] || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        ips.push(iface.address);
+      }
+    }
+  }
+  return ips;
 }
 
 async function upsertSetting(key: string, value: string): Promise<void> {
@@ -228,6 +247,8 @@ export class EndoscopyService {
       lastSeenAt: lastSeenAt || null,
       watchFolder: watchFolder || null,
       pendingCount,
+      serverLanIps: getServerLanIps(),
+      serverPort: Number(process.env.PORT) || 4000,
     };
   }
 
@@ -406,19 +427,41 @@ export class EndoscopyService {
     return data.payload;
   }
 
-  static async updateAgentConfig(input: { watchFolder: string; agentUrl?: string }) {
+  static async updateAgentConfig(input: { watchFolder?: string; agentUrl?: string }) {
     if (input.agentUrl) {
       const normalized = normalizeAgentUrl(input.agentUrl);
       if (!normalized) {
-        throw new BadRequestError('عنوان جهاز المنظار غير صالح (مثال: http://192.168.1.50:5050)');
+        throw new BadRequestError('عنوان جهاز المنظار غير صالح (مثال: 192.168.1.50 أو http://192.168.1.50:8000)');
       }
       await upsertSetting(SETTING_AGENT_URL, normalized);
     }
 
     const { agentUrl, secret } = await this.requireAgentUrl();
     const watchFolder = String(input.watchFolder || '').trim();
+
+    // لو المستخدم حدّث IP جهاز المنظار فقط بدون تغيير المجلد، نختبر الاتصال ونقرأ المجلد الحالي من الأداة
     if (!watchFolder) {
-      throw new BadRequestError('يرجى تحديد مسار مجلد فيديوهات المنظار');
+      const { statusCode, data } = await requestAgentJson(agentUrl, secret, 'GET', '/health');
+      if (statusCode >= 400 || !data?.ok) {
+        throw new BadRequestError(
+          `تعذر الاتصال بجهاز المنظار على العنوان ${agentUrl} — تأكد من IP الجهاز وتشغيل الخدمة`
+        );
+      }
+      const detectedFolder = String(data.watchFolder || (await getSettingValue(SETTING_AGENT_FOLDER)) || '');
+      const nowIso = new Date().toISOString();
+      if (detectedFolder) {
+        await upsertSetting(SETTING_AGENT_FOLDER, detectedFolder);
+      }
+      await upsertSetting(SETTING_AGENT_LAST_SEEN, nowIso);
+
+      const statusPayload = {
+        online: true,
+        agentUrl,
+        lastSeenAt: nowIso,
+        watchFolder: detectedFolder || null,
+      };
+      RealtimeService.emitEndoscopyAgentStatus(statusPayload);
+      return statusPayload;
     }
 
     const { statusCode, data } = await requestAgentJson(

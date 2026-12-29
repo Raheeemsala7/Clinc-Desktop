@@ -12,6 +12,8 @@ import {
   WifiOff,
   Video,
   Settings,
+  Network,
+  Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
@@ -36,6 +38,8 @@ export function EndoscopyFolderSettingsModal({
   const [manualAgentUrl, setManualAgentUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [connectingIp, setConnectingIp] = useState(false);
+  const [showNetworkSettings, setShowNetworkSettings] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadPath = useCallback(
@@ -83,8 +87,9 @@ export function EndoscopyFolderSettingsModal({
     if (!isOpen) return;
     setManualPath(agentStatus?.watchFolder || '');
     setManualAgentUrl(agentStatus?.agentUrl || '');
+    setShowNetworkSettings(!agentStatus?.online);
     void loadPath(agentStatus?.watchFolder || '');
-  }, [isOpen, agentStatus?.watchFolder, agentStatus?.agentUrl, loadPath]);
+  }, [isOpen, agentStatus?.watchFolder, agentStatus?.agentUrl, agentStatus?.online, loadPath]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -131,6 +136,40 @@ export function EndoscopyFolderSettingsModal({
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConnectAgentIp = async () => {
+    const chosenUrl = manualAgentUrl.trim();
+    if (!chosenUrl) {
+      toast.error(tr('يرجى إدخال IP جهاز المنظار أولاً', 'Please enter the Endoscopy PC IP first'));
+      return;
+    }
+
+    setConnectingIp(true);
+    try {
+      const res = await fetch('/api/endoscopy/agent/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agentUrl: chosenUrl }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.status) {
+        toast.success(
+          tr(
+            `تم الاتصال بجهاز المنظار بنجاح (${data.payload?.agentUrl || chosenUrl})`,
+            `Connected to Endoscopy PC (${data.payload?.agentUrl || chosenUrl})`
+          )
+        );
+        onSaved();
+        await loadPath(data.payload?.watchFolder || '');
+      } else {
+        toast.error(
+          data?.message || tr('تعذر الاتصال بعنوان جهاز المنظار المدخل', 'Could not connect to Endoscopy PC IP')
+        );
+      }
+    } finally {
+      setConnectingIp(false);
     }
   };
 
@@ -199,24 +238,75 @@ export function EndoscopyFolderSettingsModal({
             </div>
           </div>
 
-          {!agentStatus?.online && (
-            <div className="space-y-1 pt-1">
-              <label className="text-[11px] font-bold text-slate-600 block">
-                {tr(
-                  'عنوان جهاز المنظار على الشبكة (اختياري إذا لم يتصل تلقائياً):',
-                  'Endoscopy PC URL (optional if not auto-connected):'
+          {/* إعدادات عنوان IP للشبكة (لابتوب الدكتور + جهاز المنظار) */}
+          <div className="pt-1 border-t border-slate-200/80">
+            <button
+              type="button"
+              onClick={() => setShowNetworkSettings((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#074C3A] hover:underline cursor-pointer"
+            >
+              <Network className="w-3.5 h-3.5 text-[#0B7B5E]" />
+              <span>
+                {showNetworkSettings
+                  ? tr('إخفاء إعدادات عنوان الشبكة (IP)', 'Hide Network IP Settings')
+                  : tr('تعديل عنوان IP جهاز المنظار / عرض IP هذا اللابتوب', 'Edit Scope PC IP / Show Laptop IP')}
+              </span>
+            </button>
+
+            {showNetworkSettings && (
+              <div className="mt-2.5 p-3 rounded-2xl bg-white border border-slate-200 space-y-2.5">
+                {agentStatus?.serverLanIps && agentStatus.serverLanIps.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 flex-wrap bg-[#F4FBF8] border border-[#D0E5DC] rounded-xl px-3 py-2">
+                    <div className="text-[11px] text-slate-700 font-bold">
+                      {tr('عنوان هذا الجهاز (لابتوب الدكتور):', 'This Laptop (Medora Server) IP:')}{' '}
+                      <span dir="ltr" className="font-mono font-black text-[#074C3A]">
+                        http://{agentStatus.serverLanIps[0]}:{agentStatus.serverPort || 4000}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = `${agentStatus.serverLanIps![0]}:${agentStatus.serverPort || 4000}`;
+                        navigator.clipboard?.writeText(val).catch(() => {});
+                        toast.success(tr(`تم نسخ العنوان: ${val}`, `Copied: ${val}`));
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#0B7B5E] text-[10px] font-bold text-slate-700 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>{tr('نسخ', 'Copy')}</span>
+                    </button>
+                  </div>
                 )}
-              </label>
-              <input
-                type="text"
-                dir="ltr"
-                value={manualAgentUrl}
-                onChange={(e) => setManualAgentUrl(e.target.value)}
-                placeholder="http://192.168.1.50:5050"
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white font-mono text-xs text-slate-700 focus:outline-none focus:border-[#0B7B5E]"
-              />
-            </div>
-          )}
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600 block">
+                    {tr(
+                      'عنوان IP جهاز المنظار (اكتب الـ IP فقط مثل 192.168.1.50 أو مع البورت :8000):',
+                      'Endoscopy PC IP (e.g. 192.168.1.50 or http://192.168.1.50:8000):'
+                    )}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={manualAgentUrl}
+                      onChange={(e) => setManualAgentUrl(e.target.value)}
+                      placeholder="192.168.1.50"
+                      className="flex-1 h-9 px-3 rounded-xl border border-slate-200 bg-white font-mono text-xs text-slate-800 focus:outline-none focus:border-[#0B7B5E]"
+                    />
+                    <button
+                      type="button"
+                      disabled={connectingIp || !manualAgentUrl.trim()}
+                      onClick={handleConnectAgentIp}
+                      className="h-9 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-black cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {connectingIp ? tr('جاري الاتصال...', 'Connecting...') : tr('حفظ واتصال', 'Connect IP')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Navigation Bar */}

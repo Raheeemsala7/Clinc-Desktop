@@ -1,6 +1,8 @@
 {
   "watchFolder": "D:\\TestEndoscopy",
-  "medoraServerUrl": "http://127.0.0.1:4000",
-  "agentPort": 5050,
+  "medoraServerUrl": "auto",
+  "medoraServerPort": 4000,
+  "autoDiscovery": true,
+  "agentPort": 8000,
   "secretKey": "medora-endoscopy-local-2026"
 }
