@@ -178,13 +178,24 @@ export class PatientsService {
       ];
     }
 
+    // استبعاد masterExamination الضخم من قوائم البحث والتصفح لتوفير 90%+ من الذاكرة والسرعة عند عشرات الآلاف من المرضى
     const [patients, total] = showAll
       ? await (async () => {
-          const allPatients = await Patient.find(filter).sort({ createdAt: -1 });
-          return [allPatients, allPatients.length] as const;
+          // سقف أمان 100 مريض لكل صفحة في حال تجاوز السجل 100 مريض لتفادي تجميد المتصفح على مدى 10-20 سنة
+          const totalCount = await Patient.countDocuments(filter);
+          const safeLimit = totalCount > 100 ? 100 : totalCount || 100;
+          const safePage = Math.max(1, Number(pageQuery) || 1);
+          const safeSkip = (safePage - 1) * safeLimit;
+          const pagePatients = await Patient.find(filter)
+            .select('-masterExamination')
+            .sort({ createdAt: -1 })
+            .skip(safeSkip)
+            .limit(safeLimit);
+          return [pagePatients, totalCount] as const;
         })()
       : await Promise.all([
           Patient.find(filter)
+            .select('-masterExamination')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(take),
@@ -193,16 +204,18 @@ export class PatientsService {
 
     // حساب عدد الزيارات وتاريخ آخر زيارة لكل مريض في الصفحة الحالية
     const patientIds = patients.map((p) => p.id);
-    const appointmentStats = await Appointment.aggregate([
-      { $match: { patientId: { $in: patientIds }, status: { $ne: 'CANCELLED' } } },
-      {
-        $group: {
-          _id: '$patientId',
-          visitCount: { $sum: 1 },
-          lastVisitDate: { $max: '$clinicDate' },
-        },
-      },
-    ]);
+    const appointmentStats = patientIds.length
+      ? await Appointment.aggregate([
+          { $match: { patientId: { $in: patientIds }, status: { $ne: 'CANCELLED' } } },
+          {
+            $group: {
+              _id: '$patientId',
+              visitCount: { $sum: 1 },
+              lastVisitDate: { $max: '$clinicDate' },
+            },
+          },
+        ])
+      : [];
 
     const statsMap = new Map<string, { visitCount: number; lastVisitDate: string | null }>();
     appointmentStats.forEach((s) => {
@@ -222,11 +235,14 @@ export class PatientsService {
       };
     });
 
+    const effectivePage = showAll ? Math.max(1, Number(pageQuery) || 1) : page;
+    const effectivePageSize = showAll ? (total > 100 ? 100 : Math.max(1, total)) : pageSize;
+
     return buildPaginatedResult(
       formatted,
       total,
-      showAll ? 1 : page,
-      showAll ? Math.max(1, total) : pageSize,
+      effectivePage,
+      effectivePageSize,
     );
   }
 

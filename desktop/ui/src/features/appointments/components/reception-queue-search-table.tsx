@@ -44,6 +44,8 @@ export interface TodayWaitingPatient {
 interface ReceptionQueueSearchTableProps {
   initialPatients: TodayWaitingPatient[];
   doctorId?: string;
+  bookHref?: string;
+  patientProfileBasePath?: string;
   translations: {
     number: string;
     patient: string;
@@ -70,6 +72,8 @@ interface ReceptionQueueSearchTableProps {
 export function ReceptionQueueSearchTable({
   initialPatients,
   doctorId,
+  bookHref = '/dashboard/appointments/new',
+  patientProfileBasePath = '/dashboard/patients',
   translations: t,
 }: ReceptionQueueSearchTableProps) {
   const { isAr, dir, tr } = useAppLocale();
@@ -464,7 +468,7 @@ export function ReceptionQueueSearchTable({
 
                 <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                   <Link
-                    href={`/dashboard/appointments/new?patientId=${encodeURIComponent(p.id)}${doctorId ? `&doctorId=${encodeURIComponent(doctorId)}` : ''}`}
+                    href={`${bookHref}?patientId=${encodeURIComponent(p.id)}${doctorId ? `&doctorId=${encodeURIComponent(doctorId)}` : ''}`}
                     className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-bold transition-all shadow-2xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -472,7 +476,7 @@ export function ReceptionQueueSearchTable({
                   </Link>
 
                   <Link
-                    href={`/dashboard/patients/${p.id}`}
+                    href={`${patientProfileBasePath}/${p.id}`}
                     className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold transition-all"
                     title={tr('فتح الملف الطبي للمريض', 'Open patient medical file')}
                   >

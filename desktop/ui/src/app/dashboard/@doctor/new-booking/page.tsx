@@ -18,7 +18,7 @@ export default async function DoctorNewAppointmentPage() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto" dir={dir}>
-      <BookingForm />
+      <BookingForm receptionDeskHref="/dashboard/reception-desk" />
     </div>
   );
 }

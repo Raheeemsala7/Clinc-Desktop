@@ -28,5 +28,8 @@ const RefreshTokenSchema = new Schema(
   { timestamps: { createdAt: true, updatedAt: false }, toJSON: transformOptions, toObject: transformOptions },
 );
 
+// حذف تلقائي من MongoDB لتوكنات الجلسات المنتهية للحفاظ على خفة القاعدة على مدى 10-20 سنة
+RefreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 export const RefreshToken =
   mongoose.models.RefreshToken || mongoose.model<IRefreshToken>('RefreshToken', RefreshTokenSchema);

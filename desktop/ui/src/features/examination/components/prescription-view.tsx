@@ -1615,6 +1615,7 @@ export function PrescriptionView({
                   <div className="relative flex-1 min-w-[200px]">
                     <input
                       type="text"
+                      dir="ltr"
                       placeholder={tr(
                         '⚡ اختصار: 1/3/5/-30 أو 1/1/7/* ثم Enter',
                         '⚡ Shortcut: 1/3/5/-30 or 1/1/7/* + Enter'

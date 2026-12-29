@@ -59,6 +59,7 @@ export function EndoscopyVideosSection({
   const [refreshing, setRefreshing] = useState(false);
   const [activeVideo, setActiveVideo] = useState<EndoscopyVideoItem | null>(null);
   const [busyVideoId, setBusyVideoId] = useState<string | null>(null);
+  const [videoFilterQuery, setVideoFilterQuery] = useState('');
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
   const [isBrowserModalOpen, setIsBrowserModalOpen] = useState(false);
 
@@ -445,8 +446,35 @@ export function EndoscopyVideosSection({
             </p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {videos.map((video) => (
+          <div className="space-y-3">
+            {videos.length > 4 && (
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
+                <input
+                  type="text"
+                  value={videoFilterQuery}
+                  onChange={(e) => setVideoFilterQuery(e.target.value)}
+                  placeholder={tr(
+                    `بحث سريع في فيديوهات المريض (${videos.length} فيديو) بالاسم أو التاريخ...`,
+                    `Quick search patient videos (${videos.length}) by title or date...`
+                  )}
+                  className="w-full h-9 ps-8 pe-3 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs font-bold focus:outline-none focus:border-[#0B7B5E]"
+                />
+              </div>
+            )}
+
+            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pe-1">
+              {videos
+                .filter((video) => {
+                  const q = videoFilterQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (video.title || '').toLowerCase().includes(q) ||
+                    (video.fileName || '').toLowerCase().includes(q) ||
+                    (video.visitDate || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((video) => (
               <div
                 key={video.id}
                 className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border border-[#D0E5DC]/90 bg-[#F9FDFB] hover:bg-[#EDF9F4] hover:border-[#0B7B5E]/50 transition-all"
@@ -529,6 +557,7 @@ export function EndoscopyVideosSection({
                 </div>
               </div>
             ))}
+            </div>
           </div>
         )}
       </div>

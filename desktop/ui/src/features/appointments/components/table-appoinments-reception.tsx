@@ -5,6 +5,8 @@ import { ReceptionQueueSearchTable } from './reception-queue-search-table';
 
 interface TableAppoinmentsReceptionProps {
   doctorId?: string;
+  bookHref?: string;
+  patientProfileBasePath?: string;
 }
 
 /**
@@ -12,7 +14,11 @@ interface TableAppoinmentsReceptionProps {
  * يجلب البيانات مباشرة من GET /api/v1/queue/today
  * ويعرض 10 مرضى كحد أقصى دائم مع شريط بحث فوري يجلب أي مريض حتى لو لم يكن في القائمة
  */
-export async function TableAppoinmentsReception({ doctorId }: TableAppoinmentsReceptionProps = {}) {
+export async function TableAppoinmentsReception({
+  doctorId,
+  bookHref,
+  patientProfileBasePath,
+}: TableAppoinmentsReceptionProps = {}) {
   const t = await getTranslations('Dashboard.receptionist.table');
 
   // جلب كافة كشوفات اليوم (قيد الانتظار + المكتملين) لتمكين الاستقبال من استرجاع الفلوس أو البحث في أي مريض
@@ -54,6 +60,8 @@ export async function TableAppoinmentsReception({ doctorId }: TableAppoinmentsRe
     <ReceptionQueueSearchTable
       initialPatients={patients as any}
       doctorId={doctorId}
+      bookHref={bookHref}
+      patientProfileBasePath={patientProfileBasePath}
       translations={translations}
     />
   );

@@ -39,7 +39,7 @@ export function PatientsSearchFilterBar({ totalCount }: PatientsSearchFilterBarP
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`);
     });
-  }, 350);
+  }, 220);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;

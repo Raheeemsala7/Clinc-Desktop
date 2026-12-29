@@ -119,12 +119,28 @@ export function formatDose(rawDose?: string, form?: string): string {
     normalizedForm.includes('استنشاق')
   ) {
     const isScalp = normalizedForm.includes('scalp') || normalizedForm.includes('فروة') || normalizedForm.includes('شعر');
-    if (isScalp) return num ? `${num} بخات على الفروة الجافة` : '6 بخات على الفروة الجافة';
-    if (num === 1) return 'بخة واحدة';
-    if (num === 2) return 'بختين';
-    if (num !== null && num >= 3 && num <= 10) return `${num} بخات`;
-    if (num !== null && num > 10) return `${num} بخة`;
-    if (num !== null) return `${num} بخات`;
+    const isNasal = normalizedForm.includes('nasal') || normalizedForm.includes('أنف') || normalizedForm.includes('انف');
+    const isOral = normalizedForm.includes('oral') || normalizedForm.includes('فم') || normalizedForm.includes('حلق');
+    const isEar = normalizedForm.includes('ear') || normalizedForm.includes('أذن') || normalizedForm.includes('اذن');
+    const isInhaler = normalizedForm.includes('inhaler') || normalizedForm.includes('استنشاق');
+
+    const suffix = isScalp
+      ? ' على الفروة الجافة'
+      : isNasal
+        ? ' في كل فتحة أنف'
+        : isOral
+          ? ' بالفم والحلق'
+          : isEar
+            ? ' بالأذن'
+            : isInhaler
+              ? ' استنشاق'
+              : '';
+
+    if (num === 1) return `بخة واحدة${suffix}`;
+    if (num === 2) return `بختين${suffix}`;
+    if (num !== null && num >= 3 && num <= 10) return `${num} بخات${suffix}`;
+    if (num !== null && num > 10) return `${num} بخة${suffix}`;
+    if (num !== null) return `${num} بخات${suffix}`;
   }
 
   // ج. نقط وسيرومات البشرة والجلد (Drops / Serums)
@@ -133,11 +149,26 @@ export function formatDose(rawDose?: string, form?: string): string {
     normalizedForm.includes('drop') ||
     normalizedForm.includes('نقط')
   ) {
-    if (num === 1) return 'نقطة واحدة';
-    if (num === 2) return 'نقطتين';
-    if (num !== null && num >= 3 && num <= 10) return `${num} نقط`;
-    if (num !== null && num > 10) return `${num} نقطة`;
-    if (num !== null) return `${num} نقط`;
+    const isEye = normalizedForm.includes('eye') || normalizedForm.includes('عين');
+    const isEar = normalizedForm.includes('ear') || normalizedForm.includes('أذن') || normalizedForm.includes('اذن');
+    const isNasal = normalizedForm.includes('nasal') || normalizedForm.includes('أنف') || normalizedForm.includes('انف');
+    const isOral = normalizedForm.includes('oral') || normalizedForm.includes('فم');
+
+    const suffix = isEye
+      ? ' بالعين المصابة'
+      : isEar
+        ? ' بالأذن المصابة'
+        : isNasal
+          ? ' في كل فتحة أنف'
+          : isOral
+            ? ' بالفم'
+            : '';
+
+    if (num === 1) return `نقطة واحدة${suffix}`;
+    if (num === 2) return `نقطتين${suffix}`;
+    if (num !== null && num >= 3 && num <= 10) return `${num} نقط${suffix}`;
+    if (num !== null && num > 10) return `${num} نقطة${suffix}`;
+    if (num !== null) return `${num} نقط${suffix}`;
   }
 
   // د. الشراب والمعلق والمحاليل الفموية (رقم متغير بالـ سم مباشرةً: 1 سم، 2 سم، 5 سم، 10 سم...)
@@ -175,11 +206,69 @@ export function formatDose(rawDose?: string, form?: string): string {
 
   // ز. اللبوس (Suppository / لبوس)
   if (normalizedForm.includes('suppository') || normalizedForm.includes('لبوس')) {
+    const isVaginal = normalizedForm.includes('vaginal') || normalizedForm.includes('مهبل');
+    if (isVaginal) {
+      if (num === 1) return 'لبوسة مهبلية واحدة';
+      if (num === 2) return '2 لبوسة مهبلية';
+      if (num !== null && num >= 3 && num <= 10) return `${num} لبوسات مهبلية`;
+      if (num !== null) return `${num} لبوسة مهبلية`;
+    }
     if (num === 1) return 'لبوسة واحدة';
     if (num === 2) return '2 لبوسة';
     if (num !== null && num >= 3 && num <= 10) return `${num} لبوسات`;
     if (num !== null && num > 10) return `${num} لبوسة`;
     if (num !== null) return `${num} لبوسات`;
+  }
+
+  // ز2. لصقات جلدية (Patch / لصقة)
+  if (normalizedForm.includes('patch') || normalizedForm.includes('لصق')) {
+    if (num === 1) return 'لصقة واحدة موضعية';
+    if (num === 2) return 'لصقتين موضعيتين';
+    if (num !== null) return `${num} لصقات موضعية`;
+  }
+
+  // ز3. جلسات استنشاق / نيبولايزر / غسول أنف
+  if (normalizedForm.includes('nebulizer') || normalizedForm.includes('نيبولايزر')) {
+    if (num === 1) return 'أمبول واحد بجهاز الاستنشاق';
+    if (num === 2) return 'أمبولين بجهاز الاستنشاق';
+    if (num !== null) return `${num} أمبولات بجهاز الاستنشاق`;
+  }
+  if (normalizedForm.includes('inhalation') || normalizedForm.includes('جلسات')) {
+    if (num === 1) return 'جلسة استنشاق واحدة';
+    if (num === 2) return 'جلستين استنشاق';
+    if (num !== null) return `${num} جلسات استنشاق`;
+  }
+  if (normalizedForm.includes('nasal wash') || normalizedForm.includes('تنظيف الأنف') || normalizedForm.includes('تشطيف')) {
+    return 'غسيل وتشطيف الأنف بالمحلول';
+  }
+
+  // ز4. الأقراص المتخصصة (ODT / ODF / فوار / مضغ / تحت اللسان)
+  if (normalizedForm === 'odt' || normalizedForm.includes('disintegrating')) {
+    if (isHalf) return 'نصف قرص يذوب بالفم';
+    if (num === 1) return 'قرص واحد يذوب بالفم';
+    if (num === 2) return 'قرصين يذوبان بالفم';
+    if (num !== null) return `${num} أقراص تذوب بالفم`;
+  }
+  if (normalizedForm === 'odf' || normalizedForm.includes('dissolving film') || normalizedForm.includes('شرائط')) {
+    if (num === 1) return 'شريط واحد يذوب على اللسان';
+    if (num === 2) return 'شريطين يذوبان على اللسان';
+    if (num !== null) return `${num} شرائط تذوب على اللسان`;
+  }
+  if (normalizedForm.includes('effervescent') || normalizedForm.includes('فوار')) {
+    if (num === 1) return 'قرص فوار في نصف كوب ماء';
+    if (num === 2) return 'قرصين فوارين في كوب ماء';
+    if (num !== null) return `${num} أقراص فوارة`;
+  }
+  if (normalizedForm.includes('chewable') || normalizedForm.includes('مضغ')) {
+    if (isHalf) return 'نصف قرص للمضغ';
+    if (num === 1) return 'قرص واحد للمضغ';
+    if (num === 2) return 'قرصين للمضغ';
+    if (num !== null) return `${num} أقراص للمضغ`;
+  }
+  if (normalizedForm.includes('sublingual') || normalizedForm.includes('تحت اللسان')) {
+    if (num === 1) return 'قرص واحد تحت اللسان';
+    if (num === 2) return 'قرصين تحت اللسان';
+    if (num !== null) return `${num} أقراص تحت اللسان`;
   }
 
   // ح. استحلاب (Lozenges / استحلاب)
@@ -223,6 +312,12 @@ export function formatDose(rawDose?: string, form?: string): string {
   }
 
   // ك. الكريمات والمراهم واللوشن والشامبو
+  if (normalizedForm.includes('eye ointment') || normalizedForm.includes('مرهم عين')) {
+    if (/[\u0600-\u06FF]/.test(cleanStr) && !cleanStr.includes('قرص') && !cleanStr.includes('كبسول')) {
+      return trimmed;
+    }
+    return 'دهان مرهم داخل جفن العين';
+  }
   if (
     normalizedForm.includes('cream') ||
     normalizedForm.includes('ointment') ||
@@ -787,8 +882,8 @@ export function formatDuration(rawDuration?: string): string {
   const num = parseInt(cleanNumStr, 10);
   if (isNaN(num)) return trimmed;
 
-  if (num === 1) return 'يوم واحد';
-  if (num === 2) return 'يومين';
+  if (num === 1) return 'لمدة يوم واحد';
+  if (num === 2) return 'لمدة يومين';
   if (num === 3) return 'لمدة 3 أيام';
   if (num === 4) return 'لمدة 4 أيام';
   if (num === 5) return 'لمدة 5 أيام';
@@ -1009,9 +1104,10 @@ export function parseDoseShortcut(
 ): ParsedDoseShortcut | null {
   if (!rawShortcut) return null;
 
-  // تحويل الأرقام المشرقية
+  // تحويل الأرقام المشرقية وتوحيد الشرطة المائلة
   const clean = rawShortcut
     .trim()
+    .replace(/\\/g, '/')
     .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
 
   // تجزئة المدخل
@@ -1093,11 +1189,25 @@ export function parseDoseShortcut(
 
   if (!rawD || !rawF) return null;
 
-  // 1. ترجمة الجرعة: إذا كان النوع يُقاس بالـ "سم" يصبح الرقم متغيراً ومباشراً حسب ما يُكتب في المعادلة (مثال: 2/3/5 -> 2 سم)
+  // 1. ترجمة الجرعة: احترام الرقم المكتوب في المعادلة بدقة لكل أشكال الأدوية (بدون استبداله بقيم افتراضية مخالفة للرقم أو متعارضة مع التكرار)
   const cleanDefaultDose = formDefaultDose?.trim();
   const cmForm = isCmLiquidForm(form, cleanDefaultDose);
   const rawNum = parseFloat(rawD);
   let dose = '';
+
+  const defaultDoseConflictsWithSingleUnit = Boolean(
+    cleanDefaultDose &&
+      (/[2-9]|1[0-9]|بختين|نقطتين|قرصين|كبسولتين|مرتين|صباحاً|مساءً|ليلاً|يومياً|تُغير/.test(
+        cleanDefaultDose
+      ))
+  );
+
+  const normFormLower = (form || '').toLowerCase();
+  const isKnownStandardForm =
+    !normFormLower ||
+    /tablet|odt|odf|capsule|syrup|suspension|solution|drop|spray|inhaler|nebulizer|inhalation|injection|ampoule|vial|cream|ointment|gel|lotion|shampoo|sachet|powder|granules|suppository|lozenge|patch|mouthwash|gargle|nasal wash|قرص|أقراص|كبسول|شراب|معلق|محلول|نقط|قطر|بخاخ|استنشاق|حقن|أمبول|فيال|كريم|مرهم|جل|لوشن|شامبو|أكياس|فوار|مسحوق|لبوس|استحلاب|لصق|مضمض|غرغر|تنظيف/.test(
+      normFormLower
+    );
 
   if (cmForm) {
     if (/^(0\.5|1\/2|½)$/.test(rawD)) {
@@ -1109,16 +1219,10 @@ export function parseDoseShortcut(
     } else {
       dose = formatDose(rawD, form) || rawD;
     }
-  } else if (cleanDefaultDose && rawD === '1') {
+  } else if (!isKnownStandardForm && cleanDefaultDose && rawD === '1' && !defaultDoseConflictsWithSingleUnit) {
     dose = cleanDefaultDose;
   } else {
     dose = formatDose(rawD, form) || rawD;
-    const normalizedForm = (form || '').toLowerCase();
-    if (rawD === '1' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
-      dose = 'قرص واحد';
-    } else if (rawD === '2' && (normalizedForm.includes('tablet') || normalizedForm.includes('odt') || !form)) {
-      dose = 'قرصين';
-    }
   }
 
   // 2. ترجمة التكرار
@@ -1144,8 +1248,8 @@ export function parseDoseShortcut(
     const durNum = parseInt(rawDur, 10);
     if (!isNaN(durNum)) {
       if (durNum > 0) {
-        if (durNum === 1) duration = 'يوم واحد';
-        else if (durNum === 2) duration = 'يومين';
+        if (durNum === 1) duration = 'لمدة يوم واحد';
+        else if (durNum === 2) duration = 'لمدة يومين';
         else if (durNum === 3) duration = 'لمدة 3 أيام';
         else if (durNum === 5) duration = 'لمدة 5 أيام';
         else if (durNum === 7) duration = 'لمدة أسبوع';

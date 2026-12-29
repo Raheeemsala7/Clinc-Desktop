@@ -13,7 +13,7 @@ import { DoctorTimingStepCard } from './doctor-timing-step-card';
 import { FinancialStepCard } from './financial-step-card';
 import { AttachmentsNotesStepCard } from './attachments-notes-step-card';
 import { BookingSummaryPanel } from './booking-summary-panel';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ClipboardList } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCreateAppointmentMutation } from '../hooks/appointments.hook';
 import { to24HourTime, getCurrentTime24 } from '../services/doctors.service';
@@ -28,7 +28,11 @@ import { useAppLocale } from '@/shared/hooks/use-app-locale';
 import { getChronicDiseaseLabel } from '../constants/booking.constant';
 
 
-export function BookingForm() {
+interface BookingFormProps {
+  receptionDeskHref?: string;
+}
+
+export function BookingForm({ receptionDeskHref }: BookingFormProps = {}) {
   const { isAr, dir, tr } = useAppLocale();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -249,8 +253,8 @@ export function BookingForm() {
   return (
     <FormProvider {...methods}>
       <form dir={dir} onSubmit={methods.handleSubmit(onSubmit)} className="space-y-6 pb-24 lg:pb-8">
-        {/* شريط الإلغاء والعودة للرئيسية */}
-        <div className="flex items-center justify-between">
+        {/* شريط الإلغاء والعودة للرئيسية + رابط شاشة الاستقبال عند الطبيب */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <Link
             href="/dashboard"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs"
@@ -262,6 +266,25 @@ export function BookingForm() {
             )}
             <span>{tr('إلغاء والعودة', 'Cancel & Back')}</span>
           </Link>
+
+          {receptionDeskHref && (
+            <Link
+              href={receptionDeskHref}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-[#0B7B5E]/30 bg-[#E3F5EE] hover:bg-[#0B7B5E] text-[#074C3A] hover:text-white text-xs font-black transition-all shadow-2xs cursor-pointer"
+              title={tr(
+                'فتح شاشة الاستقبال لإدارة الطابور، إنهاء الزيارات، تحصيل واسترجاع الفلوس، وإلغاء الحجوزات',
+                'Open Reception Desk to manage queue, checkout visits, collect/refund payments, and cancel bookings'
+              )}
+            >
+              <ClipboardList className="w-4 h-4 shrink-0" />
+              <span>
+                {tr(
+                  'شاشة الاستقبال (إنهاء زيارة · استرجاع · إلغاء حجز)',
+                  'Reception Desk (Checkout · Refund · Cancel)'
+                )}
+              </span>
+            </Link>
+          )}
         </div>
 
         {/* رأس الصفحة الرئيسي */}

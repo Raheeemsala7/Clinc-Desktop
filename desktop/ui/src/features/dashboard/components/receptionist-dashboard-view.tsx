@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { Plus, Stethoscope, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plus, Stethoscope, Users } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getServerLocaleInfo } from '@/i18n/server-locale';
 import { ErrorBoundary } from '@/shared/components/error-boundary';
@@ -12,11 +12,27 @@ import { DoctorOption } from '@/features/appointments/types/booking';
 import { getNextAuthToken } from '@/shared/lib/utils/auth.util';
 import { DoctorStatusBadge } from './doctor-status-badge';
 
+interface ReceptionistDashboardViewProps {
+  doctorId?: string;
+  basePath?: string;
+  bookHref?: string;
+  patientProfileBasePath?: string;
+  backHref?: string;
+  backLabel?: string;
+}
+
 /**
  * المحتوى الخاص بشاشة الاستقبال (Receptionist Dashboard) - Server Component مع Suspense & ErrorBoundary
  */
-export async function ReceptionistDashboardView({ doctorId }: { doctorId?: string } = {}) {
-  const { dir, tr } = await getServerLocaleInfo();
+export async function ReceptionistDashboardView({
+  doctorId,
+  basePath = '/dashboard',
+  bookHref = '/dashboard/appointments/new',
+  patientProfileBasePath = '/dashboard/patients',
+  backHref,
+  backLabel,
+}: ReceptionistDashboardViewProps = {}) {
+  const { isAr, dir, tr } = await getServerLocaleInfo();
   const t = await getTranslations('Dashboard.receptionist');
 
   const token = await getNextAuthToken();
@@ -28,6 +44,30 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
 
   return (
     <div className="space-y-4" dir={dir}>
+      {backHref && (
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs"
+          >
+            {isAr ? (
+              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
+            ) : (
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
+            )}
+            <span>{backLabel || tr('العودة لصفحة الحجز', 'Back to Booking Page')}</span>
+          </Link>
+
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-[#074C3A] text-xs font-bold transition-all"
+          >
+            <Stethoscope className="w-3.5 h-3.5 text-[#0B7B5E]" />
+            <span>{tr('شاشة كشف اليوم للطبيب', "Doctor's Today Screen")}</span>
+          </Link>
+        </div>
+      )}
+
       {/* رأس الصفحة + مؤشر حالة الطبيب + زر حجز موعد جديد */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="text-start">
@@ -47,7 +87,7 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
 
         {/* زر حجز موعد / تسجيل مريض */}
         <Link
-          href={`/dashboard/appointments/new${doctorId && doctorId !== 'all' ? `?doctorId=${encodeURIComponent(doctorId)}` : ''}`}
+          href={`${bookHref}${doctorId && doctorId !== 'all' ? `?doctorId=${encodeURIComponent(doctorId)}` : ''}`}
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B7B5E] hover:bg-[#09634C] active:scale-95 text-white font-bold rounded-xl shadow-xs hover:shadow transition-all text-xs sm:text-sm self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -59,7 +99,7 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
       {doctors.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none select-none">
           <Link
-            href="/dashboard"
+            href={basePath}
             className={`h-8.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
               !doctorId || doctorId === 'all'
                 ? 'bg-[#074C3A] text-white shadow-xs font-black'
@@ -79,7 +119,7 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
             return (
               <Link
                 key={doc.id}
-                href={`/dashboard?doctorId=${encodeURIComponent(doc.id)}`}
+                href={`${basePath}?doctorId=${encodeURIComponent(doc.id)}`}
                 title={specialty ? `${cleanName} - ${specialty}` : cleanName}
                 className={`h-8.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
                   isSelected
@@ -98,7 +138,11 @@ export async function ReceptionistDashboardView({ doctorId }: { doctorId?: strin
       {/* جدول قائمة انتظار المرضى مع معالجة الأخطاء وحالة التحميل التفاعلية */}
       <ErrorBoundary errorComponent={TableAppointmentsError}>
         <Suspense fallback={<TableAppointmentsSkeleton />} key={doctorId || 'all'}>
-          <TableAppoinmentsReception doctorId={doctorId} />
+          <TableAppoinmentsReception
+            doctorId={doctorId}
+            bookHref={bookHref}
+            patientProfileBasePath={patientProfileBasePath}
+          />
         </Suspense>
       </ErrorBoundary>
     </div>

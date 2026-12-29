@@ -47,7 +47,7 @@ export async function TablePatientsReception({
 }: TablePatientsReceptionProps = {}) {
   const { dir, tr } = await getServerLocaleInfo();
   const resolvedParams = searchParams ? await Promise.resolve(searchParams) : {};
-  const page = showAll ? 1 : Number(resolvedParams.page || 1);
+  const page = Math.max(1, Number(resolvedParams.page || 1));
   const pageSize = showAll ? 'all' : 10;
 
   const response = await getPatientsListApi({
@@ -58,18 +58,19 @@ export async function TablePatientsReception({
   });
 
   const patients = response.payload || [];
+  const effectivePerPage = response.meta?.pageSize || (showAll ? Math.max(1, patients.length) : 10);
   const meta = response.meta || {
-    page: 1,
-    pageSize: showAll ? Math.max(1, patients.length) : 10,
+    page,
+    pageSize: effectivePerPage,
     total: patients.length,
-    totalPages: showAll ? 1 : Math.ceil(patients.length / 10) || 1,
+    totalPages: Math.ceil(patients.length / effectivePerPage) || 1,
     hasNext: false,
     hasPrevious: false,
   };
 
   const total = meta.total || patients.length;
-  const startItem = total === 0 ? 0 : showAll ? 1 : (page - 1) * 10 + 1;
-  const endItem = showAll ? total : Math.min(page * 10, total);
+  const startItem = total === 0 ? 0 : (page - 1) * effectivePerPage + 1;
+  const endItem = Math.min(page * effectivePerPage, total);
 
   // في حالة عدم وجود مرضى
   if (patients.length === 0) {
@@ -100,9 +101,20 @@ export async function TablePatientsReception({
     );
   }
 
-  // بناء أزرار الترقيم (Pagination)
+  // بناء أزرار الترقيم المجمّعة الذكية (تظل أنيقة وخفيفة حتى مع 1000 صفحة لـ 20 سنة بيانات)
   const totalPages = meta.totalPages || 1;
-  const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1);
+  const visiblePages: Array<number | 'ellipsis'> = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) visiblePages.push(i);
+  } else {
+    visiblePages.push(1);
+    if (page > 3) visiblePages.push('ellipsis');
+    const startW = Math.max(2, page - 1);
+    const endW = Math.min(totalPages - 1, page + 1);
+    for (let i = startW; i <= endW; i++) visiblePages.push(i);
+    if (page < totalPages - 2) visiblePages.push('ellipsis');
+    visiblePages.push(totalPages);
+  }
 
   const buildPageUrl = (targetPage: number) => {
     const qp = new URLSearchParams();
@@ -128,10 +140,10 @@ export async function TablePatientsReception({
           </span>
         )}
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
         <table className="w-full text-start border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-400 font-bold text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 shadow-2xs">
+            <tr className="border-b border-slate-100 text-slate-500 font-bold text-xs">
               <th className="py-4 px-6 text-start">{tr('المريض', 'Patient')}</th>
               <th className="py-4 px-6 text-start">{tr('التصنيف', 'Category')}</th>
               <th className="py-4 px-6 text-center">{tr('آخر زيارة', 'Last Visit')}</th>
@@ -231,34 +243,53 @@ export async function TablePatientsReception({
         </table>
       </div>
 
-      {/* شريط ترقيم الصفحات (Pagination) أسفل الجدول مطابقة للصورة */}
+      {/* شريط ترقيم الصفحات (Pagination) أسفل الجدول */}
       <div className="p-4 sm:p-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 font-bold bg-white">
         {/* عدد السجلات */}
         <div className="text-start">
-          {showAll
+          {totalPages === 1
             ? tr(`عرض جميع المرضى (${total})`, `Showing all patients (${total})`)
             : tr(`عرض ${startItem}–${endItem} من [${total}]`, `Showing ${startItem}–${endItem} of ${total}`)}
         </div>
 
-        {/* أزرار الصفحات */}
+        {/* أزرار الصفحات المدمجة */}
         {totalPages > 1 && (
-          <div className="flex items-center gap-1.5 justify-center sm:justify-end">
-            {pageNumbers.map((pNum) => {
-              const isCurrent = pNum === page;
-              return (
+          <div className="flex items-center gap-1.5 justify-center sm:justify-end flex-wrap">
+            {page > 1 && (
+              <Link
+                href={buildPageUrl(page - 1)}
+                className="px-2.5 h-8 rounded-lg flex items-center justify-center font-bold text-xs bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
+              >
+                {tr('السابق', 'Prev')}
+              </Link>
+            )}
+            {visiblePages.map((item, idx) =>
+              item === 'ellipsis' ? (
+                <span key={`e-${idx}`} className="px-1.5 text-slate-400 font-bold">
+                  …
+                </span>
+              ) : (
                 <Link
-                  key={pNum}
-                  href={buildPageUrl(pNum)}
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition-all ${
-                    isCurrent
+                  key={item}
+                  href={buildPageUrl(item)}
+                  className={`min-w-[32px] px-2 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition-all ${
+                    item === page
                       ? 'bg-[#0B7B5E] text-white shadow-2xs font-black'
                       : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  {pNum}
+                  {item}
                 </Link>
-              );
-            })}
+              )
+            )}
+            {page < totalPages && (
+              <Link
+                href={buildPageUrl(page + 1)}
+                className="px-2.5 h-8 rounded-lg flex items-center justify-center font-bold text-xs bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
+              >
+                {tr('التالي', 'Next')}
+              </Link>
+            )}
           </div>
         )}
       </div>
