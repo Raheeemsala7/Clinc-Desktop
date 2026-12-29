@@ -16,6 +16,7 @@ import {
   publishClinicChatMessage,
   publishClinicChatRead,
   publishClinicRealtimeState,
+  publishEndoscopyEvent,
 } from '@/shared/utils/clinic-realtime-bus';
 
 export type RealtimeStatus = 'connected' | 'connecting' | 'disconnected';
@@ -224,6 +225,20 @@ export function useClinicRealtime() {
           if (Array.isArray(receipt?.messageIds) && receipt.messageIds.length > 0) {
             publishClinicChatRead(receipt);
           }
+        });
+
+        socket.on('endoscopy:incoming', (payload: any) => {
+          if (payload?.id) {
+            publishEndoscopyEvent({ type: 'incoming', payload });
+          }
+        });
+
+        socket.on('endoscopy:updated', (payload: any) => {
+          publishEndoscopyEvent({ type: 'updated', payload });
+        });
+
+        socket.on('endoscopy:agent_status', (payload: any) => {
+          publishEndoscopyEvent({ type: 'agent_status', payload });
         });
       } catch (err) {
         updateStatus('disconnected');

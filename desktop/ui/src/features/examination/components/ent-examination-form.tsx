@@ -31,6 +31,7 @@ import {
 } from '../utils/reception-notes';
 import { EntPaperSheet } from './ent-paper-sheet';
 import { ExamJumpSidebar } from './exam-jump-sidebar';
+import { EndoscopyVideosSection } from '@/features/endoscopy/components/endoscopy-videos-section';
 import { PrescriptionView, PrintablePrescriptionSlip } from './prescription-view';
 import { emitClinicSyncEvent } from '@/shared/utils/search.utils';
 import { syncUntrackedClinicNotes } from '../utils/saved-notes';
@@ -1026,6 +1027,14 @@ export function EntExaminationForm({
               currentAppointmentId={targetAppointmentId}
               fontScale={examFontScale}
               onFontScaleChange={handleFontScaleChange}
+            />
+
+            {/* قسم فيديوهات المنظار الطبي في آخر الكشف (بث مباشر سريع من جهاز المنظار - مخفي عند الطباعة) */}
+            <EndoscopyVideosSection
+              patientId={effectivePatient?.id || patient?.id || appointment?.patientId}
+              patientName={effectivePatient?.fullName || patient?.fullName}
+              appointmentId={targetAppointmentId}
+              sectionId="section-endoscopy"
             />
 
             {/* شريط الإجراءات في أسفل استمارة الكشف */}

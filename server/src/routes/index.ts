@@ -17,6 +17,7 @@ import doctorScheduleRoutes from './doctor-schedule.routes';
 import attachmentsRoutes from './attachments.routes';
 import backupRoutes from './backup.routes';
 import chatRoutes from './chat.routes';
+import endoscopyRoutes from './endoscopy.routes';
 
 const apiRouter = Router();
 
@@ -24,6 +25,7 @@ const apiRouter = Router();
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/users', usersRoutes);
 apiRouter.use('/chat', chatRoutes);
+apiRouter.use('/endoscopy', endoscopyRoutes);
 apiRouter.use('/patients', patientsRoutes);
 apiRouter.use('/appointments', appointmentsRoutes);
 apiRouter.use('/doctor-schedule', doctorScheduleRoutes);

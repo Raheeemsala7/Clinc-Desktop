@@ -211,6 +211,35 @@ export class RealtimeService {
     });
   }
 
+  static emitEndoscopyVideoIncoming(payload: any) {
+    if (!this.io) return;
+    this.io.to('clinic:global').emit('endoscopy:incoming', {
+      ...payload,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  static emitEndoscopyVideoUpdated(payload: any) {
+    if (!this.io) return;
+    this.io.to('clinic:global').emit('endoscopy:updated', {
+      ...payload,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  static emitEndoscopyAgentStatus(payload: {
+    online: boolean;
+    agentUrl: string | null;
+    lastSeenAt: string | null;
+    watchFolder?: string | null;
+  }) {
+    if (!this.io) return;
+    this.io.to('clinic:global').emit('endoscopy:agent_status', {
+      ...payload,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
   static emitExaminationCompleted(payload: {
     visitId: string;
     appointmentId: string;

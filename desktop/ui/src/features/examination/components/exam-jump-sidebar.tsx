@@ -73,6 +73,15 @@ const JUMP_SECTIONS: Array<{
     tooltip: 'Visits History (V)',
     colorClass: 'bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border-amber-200',
   },
+  {
+    id: 'endoscopy',
+    letter: '🎥',
+    sectionId: 'section-endoscopy',
+    focusSelector: '',
+    title: 'فيديوهات المنظار الطبي (في آخر الكشف)',
+    tooltip: 'فيديوهات المنظار',
+    colorClass: 'bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 border-rose-200',
+  },
 ];
 
 /**

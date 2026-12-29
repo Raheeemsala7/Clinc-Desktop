@@ -36,6 +36,7 @@ import { PatientPaymentsTab } from './patient-payments-tab';
 import { PatientAttachmentsTab } from './patient-attachments-tab';
 import { DeletePatientModal } from './delete-patient-modal';
 import { EditPatientModal } from './edit-patient-modal';
+import { EndoscopyVideosSection } from '@/features/endoscopy/components/endoscopy-videos-section';
 
 interface PatientProfileViewProps {
   details: PatientDetails;
@@ -484,6 +485,13 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
               )}
             </div>
           </div>
+
+          {/* قسم فيديوهات المنظار الطبي المرتبطة بملف المريض */}
+          <EndoscopyVideosSection
+            patientId={patient.id}
+            patientName={patient.fullName}
+            sectionId="section-patient-endoscopy"
+          />
 
           {/* قسم ملاحظات الطبيب والاستقبال */}
           <PatientNotesCard

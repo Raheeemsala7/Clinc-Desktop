@@ -5,6 +5,7 @@ import { DashboardLayout } from '@/shared/components/dashboard-layout';
 import { DashboardSidebar } from './dashboard-sidebar';
 import { DashboardHeader } from './dashboard-header';
 import { ClinicChatWidget } from '@/features/chat/components/clinic-chat-widget';
+import { EndoscopyLiveListener } from '@/features/endoscopy/components/endoscopy-live-listener';
 import { UserRole } from '../types';
 
 interface DashboardLayoutClientProps {
@@ -27,6 +28,7 @@ export const DashboardLayoutClient = ({
     >
       {children}
       <ClinicChatWidget />
+      <EndoscopyLiveListener />
     </DashboardLayout>
   );
 };

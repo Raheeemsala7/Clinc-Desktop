@@ -6,6 +6,7 @@ export type ClinicRealtimeConnectionState = 'connected' | 'connecting' | 'discon
 
 const CHAT_BROADCAST_CHANNEL = 'clinic-chat-sync';
 const CHAT_READ_BROADCAST_CHANNEL = 'clinic-chat-read-sync';
+const ENDOSCOPY_BROADCAST_CHANNEL = 'clinic-endoscopy-sync';
 
 export interface ChatReadReceiptEvent {
   messageIds: string[];
@@ -14,10 +15,16 @@ export interface ChatReadReceiptEvent {
   readAt: string;
 }
 
+export interface EndoscopyRealtimeEvent {
+  type: 'incoming' | 'updated' | 'agent_status';
+  payload: any;
+}
+
 let currentConnectionState: ClinicRealtimeConnectionState = 'connecting';
 const statusListeners = new Set<(status: ClinicRealtimeConnectionState) => void>();
 const chatListeners = new Set<(message: ChatMessageItem) => void>();
 const chatReadListeners = new Set<(receipt: ChatReadReceiptEvent) => void>();
+const endoscopyListeners = new Set<(event: EndoscopyRealtimeEvent) => void>();
 
 export function getClinicRealtimeConnectionState(): ClinicRealtimeConnectionState {
   return currentConnectionState;
@@ -142,6 +149,56 @@ export function subscribeClinicChatRead(
 
   return () => {
     chatReadListeners.delete(listener);
+    try {
+      ch?.close();
+    } catch {
+      // Ignore cleanup errors
+    }
+  };
+}
+
+export function publishEndoscopyEvent(event: EndoscopyRealtimeEvent, broadcast = false) {
+  if (!event?.type) return;
+  for (const listener of endoscopyListeners) {
+    try {
+      listener(event);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+  if (broadcast && typeof BroadcastChannel !== 'undefined') {
+    try {
+      const ch = new BroadcastChannel(ENDOSCOPY_BROADCAST_CHANNEL);
+      ch.postMessage(event);
+      ch.close();
+    } catch {
+      // Ignore BroadcastChannel errors
+    }
+  }
+}
+
+export function subscribeEndoscopyEvents(
+  listener: (event: EndoscopyRealtimeEvent) => void
+): () => void {
+  endoscopyListeners.add(listener);
+
+  let ch: BroadcastChannel | null = null;
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      ch = new BroadcastChannel(ENDOSCOPY_BROADCAST_CHANNEL);
+      ch.onmessage = (evt) => {
+        const data = evt.data as EndoscopyRealtimeEvent | undefined;
+        if (data?.type) {
+          listener(data);
+        }
+      };
+    } catch {
+      ch = null;
+    }
+  }
+
+  return () => {
+    endoscopyListeners.delete(listener);
     try {
       ch?.close();
     } catch {
