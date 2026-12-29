@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import {
   type EndoscopyAgentFileItem,
   formatVideoDateTime,
@@ -50,6 +52,8 @@ export function EndoscopyAgentBrowserModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [attachingPath, setAttachingPath] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<EndoscopyAgentFileItem | null>(null);
+
+  const filesPagination = usePagination(files, 15, [query, isOpen]);
 
   const loadFiles = useCallback(
     async (search = '') => {
@@ -302,7 +306,7 @@ export function EndoscopyAgentBrowserModal({
               </button>
             </div>
           ) : (
-            files.map((file) => {
+            filesPagination.paginatedItems.map((file) => {
               const isLinkedToMe = file.linkedPatientId === patientId;
               const isLinkedOther = Boolean(file.linkedPatientId && file.linkedPatientId !== patientId);
               const isBusy = attachingPath === file.relativePath;
@@ -387,6 +391,23 @@ export function EndoscopyAgentBrowserModal({
             })
           )}
         </div>
+
+        {!loading && !errorMsg && files.length > 0 && (
+          <PaginationBar
+            page={filesPagination.page}
+            pageSize={filesPagination.pageSize}
+            totalItems={filesPagination.totalItems}
+            totalPages={filesPagination.totalPages}
+            onPageChange={filesPagination.setPage}
+            onPageSizeChange={filesPagination.setPageSize}
+            pageSizeOptions={[10, 15, 30, 50]}
+            itemLabelAr="فيديو"
+            itemLabelEn="videos"
+            hideIfSinglePage
+            compact
+            className="shrink-0"
+          />
+        )}
       </div>
     </div>
   );

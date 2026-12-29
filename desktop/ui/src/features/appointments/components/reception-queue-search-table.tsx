@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { TableAppointmentsRowActions } from './table-appointments-row-actions';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { getClinicRealtimeConnectionState } from '@/shared/utils/clinic-realtime-bus';
 import { formatDoctorName, getAppointmentTypeLabel } from '../constants/booking.constant';
 
@@ -203,13 +205,9 @@ export function ReceptionQueueSearchTable({
     });
   }, [searchTerm, currentList]);
 
-  // عرض القائمة المفلترة
-  const visiblePatients = useMemo(() => {
-    if (activeTab === 'WAITING') {
-      return filteredLocal.slice(0, 15);
-    }
-    return filteredLocal;
-  }, [activeTab, filteredLocal]);
+  // ترقيم القائمة المفلترة (بدون قصّ أي مرضى في طابور الانتظار)
+  const queuePagination = usePagination(filteredLocal, 15, [activeTab, searchTerm, doctorId]);
+  const visiblePatients = queuePagination.paginatedItems;
 
   // إذا كان المستخدم في تبويب الانتظار وبحث عن مريض انتهى كشفه وغادر اليوم، نظهره له في قسم سريع للاسترجاع الفوري
   const matchedCompletedPatients = useMemo(() => {
@@ -360,7 +358,7 @@ export function ReceptionQueueSearchTable({
 
             <div className="shrink-0 text-xs font-bold text-slate-500 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-1.5">
               <Calendar className="w-3 h-3 text-slate-400" />
-              <span>{tr(`${visiblePatients.length} مريض`, `${visiblePatients.length} patients`)}</span>
+              <span>{tr(`${filteredLocal.length} مريض`, `${filteredLocal.length} patients`)}</span>
             </div>
           </div>
         </div>
@@ -698,6 +696,21 @@ export function ReceptionQueueSearchTable({
               </tbody>
             </table>
           </div>
+        )}
+
+        {filteredLocal.length > 0 && (
+          <PaginationBar
+            page={queuePagination.page}
+            pageSize={queuePagination.pageSize}
+            totalItems={queuePagination.totalItems}
+            totalPages={queuePagination.totalPages}
+            onPageChange={queuePagination.setPage}
+            onPageSizeChange={queuePagination.setPageSize}
+            pageSizeOptions={[10, 15, 25, 50]}
+            itemLabelAr="مريض"
+            itemLabelEn="patients"
+            hideIfSinglePage
+          />
         )}
       </div>
     </div>

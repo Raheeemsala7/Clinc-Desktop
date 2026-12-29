@@ -5,6 +5,8 @@ import { Plus, MessageSquare, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { PatientNoteItem } from '../types/patient';
 
 interface PatientNotesCardProps {
@@ -32,6 +34,7 @@ export function PatientNotesCard({ notes = [], patientId }: PatientNotesCardProp
   const [noteText, setNoteText] = useState('');
   const [localNotes, setLocalNotes] = useState<PatientNoteItem[]>(notes);
   const [isPending, startTransition] = useTransition();
+  const notesPagination = usePagination(localNotes, 8, [localNotes.length]);
 
   const handleAddNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,24 +79,38 @@ export function PatientNotesCard({ notes = [], patientId }: PatientNotesCardProp
           <p>{tr('لا توجد ملاحظات مسجلة بعد لهذا المريض', 'No notes recorded yet for this patient')}</p>
         </div>
       ) : (
-        <div className="space-y-2.5">
-          {localNotes.map((note) => (
-            <div
-              key={note.id}
-              className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            >
-              <p className="font-bold text-[#074C3A] leading-relaxed">
-                {note.content}
-              </p>
-              <div className="text-[11px] text-slate-400 shrink-0 flex items-center gap-1.5">
-                <span>
-                  {tr('بتاريخ', 'Date:')} <span dir="ltr">{formatDate(note.date)}</span>
-                </span>
-                <span>·</span>
-                <span className="font-bold text-slate-600">{note.authorName}</span>
+        <div className="space-y-3">
+          <div className="space-y-2.5">
+            {notesPagination.paginatedItems.map((note) => (
+              <div
+                key={note.id}
+                className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <p className="font-bold text-[#074C3A] leading-relaxed">
+                  {note.content}
+                </p>
+                <div className="text-[11px] text-slate-400 shrink-0 flex items-center gap-1.5">
+                  <span>
+                    {tr('بتاريخ', 'Date:')} <span dir="ltr">{formatDate(note.date)}</span>
+                  </span>
+                  <span>·</span>
+                  <span className="font-bold text-slate-600">{note.authorName}</span>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+          <PaginationBar
+            page={notesPagination.page}
+            pageSize={notesPagination.pageSize}
+            totalItems={notesPagination.totalItems}
+            totalPages={notesPagination.totalPages}
+            onPageChange={notesPagination.setPage}
+            itemLabelAr="ملاحظة"
+            itemLabelEn="notes"
+            hideIfSinglePage
+            compact
+            className="-mx-5 sm:-mx-6 -mb-5 sm:-mb-6 rounded-b-3xl"
+          />
         </div>
       )}
 

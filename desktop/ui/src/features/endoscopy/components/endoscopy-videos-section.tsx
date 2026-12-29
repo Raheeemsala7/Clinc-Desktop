@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Video,
   Play,
@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { subscribeEndoscopyEvents } from '@/shared/utils/clinic-realtime-bus';
 import {
   type EndoscopyAgentStatus,
@@ -68,6 +70,19 @@ export function EndoscopyVideosSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PatientSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
+
+  const filteredVideos = useMemo(() => {
+    const q = videoFilterQuery.trim().toLowerCase();
+    if (!q) return videos;
+    return videos.filter(
+      (video) =>
+        (video.title || '').toLowerCase().includes(q) ||
+        (video.fileName || '').toLowerCase().includes(q) ||
+        (video.visitDate || '').toLowerCase().includes(q)
+    );
+  }, [videos, videoFilterQuery]);
+
+  const videosPagination = usePagination(filteredVideos, 8, [videoFilterQuery, patientId]);
 
   const loadData = useCallback(
     async (liveProbe = false) => {
@@ -464,17 +479,7 @@ export function EndoscopyVideosSection({
             )}
 
             <div className="space-y-2.5 max-h-[420px] overflow-y-auto pe-1">
-              {videos
-                .filter((video) => {
-                  const q = videoFilterQuery.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    (video.title || '').toLowerCase().includes(q) ||
-                    (video.fileName || '').toLowerCase().includes(q) ||
-                    (video.visitDate || '').toLowerCase().includes(q)
-                  );
-                })
-                .map((video) => (
+              {videosPagination.paginatedItems.map((video) => (
               <div
                 key={video.id}
                 className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border border-[#D0E5DC]/90 bg-[#F9FDFB] hover:bg-[#EDF9F4] hover:border-[#0B7B5E]/50 transition-all"
@@ -558,6 +563,18 @@ export function EndoscopyVideosSection({
               </div>
             ))}
             </div>
+            <PaginationBar
+              page={videosPagination.page}
+              pageSize={videosPagination.pageSize}
+              totalItems={videosPagination.totalItems}
+              totalPages={videosPagination.totalPages}
+              onPageChange={videosPagination.setPage}
+              itemLabelAr="فيديو"
+              itemLabelEn="videos"
+              hideIfSinglePage
+              compact
+              className="rounded-2xl border border-slate-100"
+            />
           </div>
         )}
       </div>

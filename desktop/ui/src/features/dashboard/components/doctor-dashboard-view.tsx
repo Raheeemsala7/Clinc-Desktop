@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { openInNewWindow } from '@/shared/utils/open-window';
 import { getClinicTodayDate } from '@/shared/utils/clinic-date';
 import { getAppointmentTypeColorClasses } from '@/features/appointments/constants/booking.constant';
@@ -380,6 +382,8 @@ export const DoctorDashboardView = ({
       return nameMatch || phoneMatch || queueMatch || Boolean(fileMatch);
     });
   }, [queue, activeTab, waitingPatients, inProgressPatients, pastPatients, completedPatients, searchQuery]);
+
+  const queuePagination = usePagination(filteredPatients, 15, [activeTab, searchQuery]);
 
   return (
     <div className="space-y-4 select-none" dir={dir}>
@@ -1012,7 +1016,7 @@ export const DoctorDashboardView = ({
                   </p>
                 </div>
               ) : (
-                filteredPatients.map((patient) => {
+                queuePagination.paginatedItems.map((patient) => {
                   const isInProgress = patient.status === 'IN_PROGRESS';
                   const isWaiting = patient.status === 'WAITING';
                   const isBooked = patient.status === 'BOOKED';
@@ -1209,13 +1213,29 @@ export const DoctorDashboardView = ({
               )}
             </div>
 
+            {filteredPatients.length > 0 && (
+              <PaginationBar
+                page={queuePagination.page}
+                pageSize={queuePagination.pageSize}
+                totalItems={queuePagination.totalItems}
+                totalPages={queuePagination.totalPages}
+                onPageChange={queuePagination.setPage}
+                onPageSizeChange={queuePagination.setPageSize}
+                pageSizeOptions={[10, 15, 25, 50]}
+                itemLabelAr="مريض"
+                itemLabelEn="patients"
+                hideIfSinglePage
+                className="mt-4 -mx-5 sm:-mx-6 rounded-b-3xl"
+              />
+            )}
+
             {/* ذيل بطاقة القائمة */}
             <div className="mt-5 pt-4 border-t border-slate-100 text-xs text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span>{tr('تحديث تلقائي مستمر لقائمة الانتظار كل 10 ثوانٍ', 'Queue auto-refreshes every 10 seconds')}</span>
               <span className="font-bold text-slate-600">
                 {tr(
-                  `إجمالي المعروض: ${filteredPatients.length} من ${totalCount} مريض`,
-                  `Showing ${filteredPatients.length} of ${totalCount} patients`
+                  `إجمالي المطابق: ${filteredPatients.length} من ${totalCount} مريض`,
+                  `Matching: ${filteredPatients.length} of ${totalCount} patients`
                 )}
               </span>
             </div>

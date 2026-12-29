@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { appConfirm } from '@/shared/components/confirm-dialog-provider';
 import { DrugItem, DrugAnalyticsData } from '../types/drug.types';
 import { parseDoseShortcut, adaptDoseToNewForm } from '@/features/examination/utils/prescription-formatter';
@@ -528,6 +530,17 @@ export function DrugsManagementView() {
     return filterAndRankDrugs(drugs, searchQuery);
   }, [drugs, searchQuery]);
 
+  const catalogPagination = usePagination(filteredDrugs, 20, [searchQuery]);
+  const formsPagination = usePagination(filteredForms, 15, [formsSearchQuery]);
+  const analyticsPagination = usePagination(filteredAnalyticsItems, 15, [
+    analyticsSearchQuery,
+    analyticsPeriod,
+    selectedMonth,
+    selectedYear,
+    customStartDate,
+    customEndDate,
+  ]);
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto" dir={dir}>
       {/* 1. ترويسة الصفحة العامة */}
@@ -704,10 +717,10 @@ export function DrugsManagementView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredDrugs.map((drug, idx) => (
+                    {catalogPagination.paginatedItems.map((drug, idx) => (
                       <tr key={drug.id} className="hover:bg-[#E3F5EE]/30 transition-colors group">
                         <td className="py-3 px-4 text-center text-slate-400 font-bold">
-                          {idx + 1}
+                          {catalogPagination.startIndex + idx + 1}
                         </td>
                         <td className="py-3 px-4">
                           <span className="font-black text-sm text-[#074C3A] block">
@@ -764,6 +777,20 @@ export function DrugsManagementView() {
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {!isLoading && filteredDrugs.length > 0 && (
+              <PaginationBar
+                page={catalogPagination.page}
+                pageSize={catalogPagination.pageSize}
+                totalItems={catalogPagination.totalItems}
+                totalPages={catalogPagination.totalPages}
+                onPageChange={catalogPagination.setPage}
+                onPageSizeChange={catalogPagination.setPageSize}
+                pageSizeOptions={[10, 20, 50]}
+                itemLabelAr="دواء"
+                itemLabelEn="drugs"
+              />
             )}
           </div>
         </div>
@@ -1034,29 +1061,30 @@ export function DrugsManagementView() {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredAnalyticsItems.map((item, idx) => {
+                {analyticsPagination.paginatedItems.map((item, idx) => {
+                  const rankIdx = analyticsPagination.startIndex + idx;
                   const maxCount = analyticsData.items[0]?.count || 1;
                   const percent = Math.round((item.count / maxCount) * 100);
 
                   return (
                     <div
-                      key={`${item.name}-${idx}`}
+                      key={`${item.name}-${rankIdx}`}
                       className="p-3.5 rounded-2xl bg-slate-50 hover:bg-[#E3F5EE]/40 border border-slate-200/70 transition-all space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
                         <div className="flex items-center gap-2.5">
                           <span
                             className={`w-6 h-6 rounded-lg font-black text-xs flex items-center justify-center shrink-0 shadow-2xs ${
-                              idx === 0
+                              rankIdx === 0
                                 ? 'bg-amber-500 text-white'
-                                : idx === 1
+                                : rankIdx === 1
                                 ? 'bg-slate-400 text-white'
-                                : idx === 2
+                                : rankIdx === 2
                                 ? 'bg-amber-700 text-white'
                                 : 'bg-[#074C3A] text-white'
                             }`}
                           >
-                            {idx + 1}
+                            {rankIdx + 1}
                           </span>
                           <span className="font-black text-sm text-[#074C3A]">{item.name}</span>
                           {item.concentration && (
@@ -1096,6 +1124,19 @@ export function DrugsManagementView() {
                     </div>
                   );
                 })}
+
+                <PaginationBar
+                  page={analyticsPagination.page}
+                  pageSize={analyticsPagination.pageSize}
+                  totalItems={analyticsPagination.totalItems}
+                  totalPages={analyticsPagination.totalPages}
+                  onPageChange={analyticsPagination.setPage}
+                  onPageSizeChange={analyticsPagination.setPageSize}
+                  pageSizeOptions={[10, 15, 30]}
+                  itemLabelAr="صنف"
+                  itemLabelEn="items"
+                  className="-mx-5 sm:-mx-6 -mb-5 sm:-mb-6 rounded-b-3xl"
+                />
               </div>
             )}
           </div>
@@ -1166,7 +1207,7 @@ export function DrugsManagementView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredForms.map((cf) => (
+                    {formsPagination.paginatedItems.map((cf) => (
                       <tr key={cf.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-5 font-black text-[#074C3A] text-sm" dir="ltr">
                           {cf.name}
@@ -1219,6 +1260,20 @@ export function DrugsManagementView() {
                   </tbody>
                 </table>
               </div>
+            )}
+
+            {filteredForms.length > 0 && (
+              <PaginationBar
+                page={formsPagination.page}
+                pageSize={formsPagination.pageSize}
+                totalItems={formsPagination.totalItems}
+                totalPages={formsPagination.totalPages}
+                onPageChange={formsPagination.setPage}
+                onPageSizeChange={formsPagination.setPageSize}
+                pageSizeOptions={[10, 15, 30, 50]}
+                itemLabelAr="شكل دوائي"
+                itemLabelEn="forms"
+              />
             )}
           </div>
         </div>

@@ -2,13 +2,17 @@ import React from 'react';
 import Link from 'next/link';
 import { Users, AlertTriangle } from 'lucide-react';
 import { getServerLocaleInfo } from '@/i18n/server-locale';
+import { UrlPaginationBar } from '@/shared/components/pagination-bar';
 import { getPatientsListApi, GetPatientsParams } from '../apis/patient.api';
 import { TablePatientsRowActions } from './table-patients-row-actions';
+
+const ALLOWED_PAGE_SIZES = [10, 15, 25, 50] as const;
 
 interface TablePatientsReceptionProps {
   searchParams?: Promise<GetPatientsParams> | GetPatientsParams;
   showAll?: boolean;
   isDoctorView?: boolean;
+  defaultPageSize?: number;
 }
 
 /**
@@ -44,23 +48,28 @@ export async function TablePatientsReception({
   searchParams,
   showAll = false,
   isDoctorView = false,
+  defaultPageSize = 15,
 }: TablePatientsReceptionProps = {}) {
   const { dir, tr } = await getServerLocaleInfo();
   const resolvedParams = searchParams ? await Promise.resolve(searchParams) : {};
-  const page = Math.max(1, Number(resolvedParams.page || 1));
-  const pageSize = showAll ? 'all' : 10;
+  const requestedPage = Math.max(1, Number(resolvedParams.page || 1) || 1);
+  const parsedPageSize = Number(resolvedParams.pageSize);
+  const normalizedPageSize = ALLOWED_PAGE_SIZES.includes(parsedPageSize as any)
+    ? parsedPageSize
+    : defaultPageSize;
+  const pageSize: number | 'all' = showAll ? 'all' : normalizedPageSize;
 
   const response = await getPatientsListApi({
     q: resolvedParams.q,
-    page,
+    page: requestedPage,
     pageSize,
     filter: resolvedParams.filter,
   });
 
   const patients = response.payload || [];
-  const effectivePerPage = response.meta?.pageSize || (showAll ? Math.max(1, patients.length) : 10);
+  const effectivePerPage = response.meta?.pageSize || (showAll ? Math.max(1, patients.length) : normalizedPageSize);
   const meta = response.meta || {
-    page,
+    page: requestedPage,
     pageSize: effectivePerPage,
     total: patients.length,
     totalPages: Math.ceil(patients.length / effectivePerPage) || 1,
@@ -68,9 +77,9 @@ export async function TablePatientsReception({
     hasPrevious: false,
   };
 
+  const page = Math.max(1, meta.page || requestedPage);
   const total = meta.total || patients.length;
-  const startItem = total === 0 ? 0 : (page - 1) * effectivePerPage + 1;
-  const endItem = Math.min(page * effectivePerPage, total);
+  const totalPages = Math.max(1, meta.totalPages || Math.ceil(total / effectivePerPage) || 1);
 
   // في حالة عدم وجود مرضى
   if (patients.length === 0) {
@@ -101,32 +110,9 @@ export async function TablePatientsReception({
     );
   }
 
-  // بناء أزرار الترقيم المجمّعة الذكية (تظل أنيقة وخفيفة حتى مع 1000 صفحة لـ 20 سنة بيانات)
-  const totalPages = meta.totalPages || 1;
-  const visiblePages: Array<number | 'ellipsis'> = [];
-  if (totalPages <= 7) {
-    for (let i = 1; i <= totalPages; i++) visiblePages.push(i);
-  } else {
-    visiblePages.push(1);
-    if (page > 3) visiblePages.push('ellipsis');
-    const startW = Math.max(2, page - 1);
-    const endW = Math.min(totalPages - 1, page + 1);
-    for (let i = startW; i <= endW; i++) visiblePages.push(i);
-    if (page < totalPages - 2) visiblePages.push('ellipsis');
-    visiblePages.push(totalPages);
-  }
-
-  const buildPageUrl = (targetPage: number) => {
-    const qp = new URLSearchParams();
-    if (resolvedParams.q) qp.set('q', resolvedParams.q);
-    if (resolvedParams.filter && resolvedParams.filter !== 'all') qp.set('filter', resolvedParams.filter);
-    qp.set('page', String(targetPage));
-    return `?${qp.toString()}`;
-  };
-
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden select-none" dir={dir}>
-      <div className="px-6 py-3.5 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between text-xs">
+      <div className="px-6 py-3.5 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between text-xs flex-wrap gap-2">
         <div className="flex items-center gap-2 font-bold text-[#074C3A]">
           <Users className="w-4 h-4 text-[#0B7B5E]" />
           <span>{tr('إجمالي المرضى', 'Total Patients')}:</span>
@@ -134,11 +120,12 @@ export async function TablePatientsReception({
             {total}
           </span>
         </div>
-        {showAll && (
-          <span className="text-[11px] font-bold text-slate-400">
-            {tr('عرض جميع المرضى في صفحة واحدة', 'Showing all patients on one page')}
-          </span>
-        )}
+        <span className="text-[11px] font-bold text-slate-400">
+          {tr(
+            `صفحة ${page} من ${totalPages} (${effectivePerPage} مريض لكل صفحة)`,
+            `Page ${page} of ${totalPages} (${effectivePerPage} per page)`
+          )}
+        </span>
       </div>
       <div className="overflow-x-auto max-h-[68vh] overflow-y-auto">
         <table className="w-full text-start border-collapse text-sm">
@@ -243,56 +230,16 @@ export async function TablePatientsReception({
         </table>
       </div>
 
-      {/* شريط ترقيم الصفحات (Pagination) أسفل الجدول */}
-      <div className="p-4 sm:p-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 font-bold bg-white">
-        {/* عدد السجلات */}
-        <div className="text-start">
-          {totalPages === 1
-            ? tr(`عرض جميع المرضى (${total})`, `Showing all patients (${total})`)
-            : tr(`عرض ${startItem}–${endItem} من [${total}]`, `Showing ${startItem}–${endItem} of ${total}`)}
-        </div>
-
-        {/* أزرار الصفحات المدمجة */}
-        {totalPages > 1 && (
-          <div className="flex items-center gap-1.5 justify-center sm:justify-end flex-wrap">
-            {page > 1 && (
-              <Link
-                href={buildPageUrl(page - 1)}
-                className="px-2.5 h-8 rounded-lg flex items-center justify-center font-bold text-xs bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
-              >
-                {tr('السابق', 'Prev')}
-              </Link>
-            )}
-            {visiblePages.map((item, idx) =>
-              item === 'ellipsis' ? (
-                <span key={`e-${idx}`} className="px-1.5 text-slate-400 font-bold">
-                  …
-                </span>
-              ) : (
-                <Link
-                  key={item}
-                  href={buildPageUrl(item)}
-                  className={`min-w-[32px] px-2 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition-all ${
-                    item === page
-                      ? 'bg-[#0B7B5E] text-white shadow-2xs font-black'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {item}
-                </Link>
-              )
-            )}
-            {page < totalPages && (
-              <Link
-                href={buildPageUrl(page + 1)}
-                className="px-2.5 h-8 rounded-lg flex items-center justify-center font-bold text-xs bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
-              >
-                {tr('التالي', 'Next')}
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
+      {/* شريط ترقيم الصفحات (Server-side Pagination) أسفل الجدول */}
+      <UrlPaginationBar
+        page={page}
+        pageSize={effectivePerPage}
+        totalItems={total}
+        totalPages={totalPages}
+        pageSizeOptions={[10, 15, 25, 50]}
+        itemLabelAr="مريض"
+        itemLabelEn="patients"
+      />
     </div>
   );
 }

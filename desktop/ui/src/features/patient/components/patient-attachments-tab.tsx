@@ -14,6 +14,8 @@ import {
   HardDrive,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { PatientDetails } from '../types/patient';
 
 interface PatientAttachmentsTabProps {
@@ -44,6 +46,7 @@ function formatFileSize(bytes?: number): string {
 export function PatientAttachmentsTab({ details }: PatientAttachmentsTabProps) {
   const { tr } = useAppLocale();
   const attachments = details.attachments || [];
+  const attachmentsPagination = usePagination(attachments, 12, [attachments.length]);
   const [previewAttachment, setPreviewAttachment] = useState<any | null>(null);
 
   const isImage = (mime?: string, fileName?: string) => {
@@ -93,13 +96,14 @@ export function PatientAttachmentsTab({ details }: PatientAttachmentsTabProps) {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {attachments.map((att, idx) => {
-            const isImg = isImage(att.mimeType, att.fileName);
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {attachmentsPagination.paginatedItems.map((att, idx) => {
+              const isImg = isImage(att.mimeType, att.fileName);
 
-            return (
-              <div
-                key={att.id || idx}
+              return (
+                <div
+                  key={att.id || attachmentsPagination.startIndex + idx}
                 className="group bg-white rounded-2xl border border-slate-200/90 hover:border-[#0B7B5E] shadow-2xs hover:shadow-xs transition-all overflow-hidden flex flex-col justify-between"
               >
                 {/* منطقة المعاينة البصرية */}
@@ -173,6 +177,19 @@ export function PatientAttachmentsTab({ details }: PatientAttachmentsTabProps) {
               </div>
             );
           })}
+          </div>
+          <PaginationBar
+            page={attachmentsPagination.page}
+            pageSize={attachmentsPagination.pageSize}
+            totalItems={attachmentsPagination.totalItems}
+            totalPages={attachmentsPagination.totalPages}
+            onPageChange={attachmentsPagination.setPage}
+            itemLabelAr="مرفق"
+            itemLabelEn="attachments"
+            hideIfSinglePage
+            compact
+            className="rounded-2xl border border-slate-100"
+          />
         </div>
       )}
 

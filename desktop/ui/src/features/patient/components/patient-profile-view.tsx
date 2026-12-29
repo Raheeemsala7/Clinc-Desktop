@@ -20,6 +20,8 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { setActiveHeaderPatient } from '@/shared/utils/active-patient-header';
 import { PrintablePrescriptionSlip } from '@/features/examination/components/prescription-view';
 import { usePrescriptionLayout } from '@/features/examination/hooks/use-prescription-layout';
@@ -100,6 +102,8 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
       return dateB - dateA;
     });
   }, [details.prescriptions]);
+
+  const rxHistoryPagination = usePagination(sortedPrescriptions, 6, [sortedPrescriptions.length]);
 
   // حالة مودال معاينة وطباعة الروشتة المباشرة
   const [previewRx, setPreviewRx] = useState<{
@@ -312,10 +316,12 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                       )}
                     </div>
                   ) : (
-                    sortedPrescriptions.map((rx, idx) => {
-                      const rxKey = String(rx.id || (rx as any)._id || idx);
+                    <>
+                    {rxHistoryPagination.paginatedItems.map((rx, idx) => {
+                      const absoluteIdx = rxHistoryPagination.startIndex + idx;
+                      const rxKey = String(rx.id || (rx as any)._id || absoluteIdx);
                       const isCollapsed = Boolean(collapsedRxIds[rxKey]);
-                      const rxNumber = sortedPrescriptions.length - idx;
+                      const rxNumber = sortedPrescriptions.length - absoluteIdx;
                       const visitDateStr =
                         (rx as any).visitDate ||
                         (rx.createdAt
@@ -457,7 +463,20 @@ export function PatientProfileView({ details }: PatientProfileViewProps) {
                           )}
                         </div>
                       );
-                    })
+                    })}
+                    <PaginationBar
+                      page={rxHistoryPagination.page}
+                      pageSize={rxHistoryPagination.pageSize}
+                      totalItems={rxHistoryPagination.totalItems}
+                      totalPages={rxHistoryPagination.totalPages}
+                      onPageChange={rxHistoryPagination.setPage}
+                      itemLabelAr="روشتة"
+                      itemLabelEn="prescriptions"
+                      hideIfSinglePage
+                      compact
+                      className="rounded-2xl border border-slate-100"
+                    />
+                    </>
                   )}
                 </div>
               )}

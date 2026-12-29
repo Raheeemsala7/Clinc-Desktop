@@ -30,6 +30,8 @@ import {
   UserItem,
 } from '@/features/users/apis/users.action';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 
 export default function AdminUsersPage() {
   const { dir, tr } = useAppLocale();
@@ -94,6 +96,8 @@ export default function AdminUsersPage() {
     const matchesRole = filterRole === 'ALL' || u.role === filterRole;
     return matchesSearch && matchesRole;
   });
+
+  const usersPagination = usePagination(filteredUsers, 15, [searchTerm, filterRole]);
 
   // Handle Create User
   const handleCreateSubmit = async (e: React.FormEvent) => {
@@ -424,7 +428,7 @@ export default function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-bold">
-                {filteredUsers.map((u) => (
+                {usersPagination.paginatedItems.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4 text-[#074C3A] font-black">
                       <div className="flex items-center gap-2">
@@ -514,6 +518,21 @@ export default function AdminUsersPage() {
               </tbody>
             </table>
           </div>
+        )}
+
+        {!isLoading && filteredUsers.length > 0 && (
+          <PaginationBar
+            page={usersPagination.page}
+            pageSize={usersPagination.pageSize}
+            totalItems={usersPagination.totalItems}
+            totalPages={usersPagination.totalPages}
+            onPageChange={usersPagination.setPage}
+            onPageSizeChange={usersPagination.setPageSize}
+            pageSizeOptions={[10, 15, 25, 50]}
+            itemLabelAr="مستخدم"
+            itemLabelEn="users"
+            hideIfSinglePage
+          />
         )}
       </div>
 

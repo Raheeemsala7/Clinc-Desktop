@@ -13,6 +13,8 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { PatientDetails } from '../types/patient';
 
 interface PatientPaymentsTabProps {
@@ -44,6 +46,7 @@ export function PatientPaymentsTab({ details }: PatientPaymentsTabProps) {
   };
 
   const visits = details.previousAppointments || [];
+  const paymentsPagination = usePagination(visits, 8, [visits.length]);
 
   const totalCharged = Number(financial.totalCharged || 0);
   const totalPaid = Number(financial.totalPaid || 0);
@@ -200,7 +203,7 @@ export function PatientPaymentsTab({ details }: PatientPaymentsTabProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {visits.map((v) => {
+                  {paymentsPagination.paginatedItems.map((v) => {
                     const isExempt = v.paymentStatus === 'EXEMPT';
                     const hasRemaining = !isExempt && v.remainingAmount > 0;
                     const isPaidFull = !isExempt && v.remainingAmount === 0 && v.totalAmount > 0;
@@ -293,6 +296,17 @@ export function PatientPaymentsTab({ details }: PatientPaymentsTabProps) {
                 </tbody>
               </table>
             </div>
+            <PaginationBar
+              page={paymentsPagination.page}
+              pageSize={paymentsPagination.pageSize}
+              totalItems={paymentsPagination.totalItems}
+              totalPages={paymentsPagination.totalPages}
+              onPageChange={paymentsPagination.setPage}
+              itemLabelAr="معاملة"
+              itemLabelEn="transactions"
+              hideIfSinglePage
+              compact
+            />
           </div>
         )}
       </div>

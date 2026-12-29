@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
   Search,
@@ -14,6 +14,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 
 interface ClinicalMatch {
   category: string;
@@ -183,12 +185,36 @@ export function ClinicalSearchView() {
     return true;
   };
 
-  const filteredResults = results
-    .map((item) => ({
-      ...item,
-      matches: activeFilter === 'ALL' ? item.matches : item.matches.filter(doesMatchCategoryFilter),
-    }))
-    .filter((item) => item.matches.length > 0);
+  const filteredResults = useMemo(() => {
+    return results
+      .map((item) => ({
+        ...item,
+        matches: activeFilter === 'ALL' ? item.matches : item.matches.filter(doesMatchCategoryFilter),
+      }))
+      .filter((item) => item.matches.length > 0);
+  }, [results, activeFilter]);
+
+  const patientDatesCountMap = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const r of filteredResults) {
+      if (!r.patientId || !r.visitDate) continue;
+      let dates = map.get(r.patientId);
+      if (!dates) {
+        dates = new Set<string>();
+        map.set(r.patientId, dates);
+      }
+      dates.add(r.visitDate);
+    }
+    return map;
+  }, [filteredResults]);
+
+  const searchPagination = usePagination(filteredResults, 10, [
+    query,
+    fromDate,
+    toDate,
+    activeFilter,
+    results.length,
+  ]);
 
   return (
     <div className="space-y-6 select-none" dir={dir}>
@@ -476,17 +502,11 @@ export function ClinicalSearchView() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredResults.map((item, idx) => {
-            const patientDates = Array.from(
-              new Set(
-                filteredResults
-                  .filter((r) => r.patientId === item.patientId && r.visitDate)
-                  .map((r) => r.visitDate as string)
-              )
-            );
+          {searchPagination.paginatedItems.map((item, idx) => {
+            const patientDatesCount = patientDatesCountMap.get(item.patientId)?.size || 0;
             return (
             <div
-              key={`${item.patientId}_${item.visitId || idx}`}
+              key={`${item.patientId}_${item.visitId || searchPagination.startIndex + idx}`}
               className="bg-white rounded-3xl p-5 border-2 border-slate-100 hover:border-[#D0E5DC] shadow-xs hover:shadow-md transition-all space-y-4"
             >
               {/* شريط المريض العلوي مع الأزرار والإجراءات */}
@@ -511,11 +531,11 @@ export function ClinicalSearchView() {
                           <span>{item.visitDate}</span>
                         </span>
                       )}
-                      {patientDates.length > 1 && (
+                      {patientDatesCount > 1 && (
                         <span className="text-[11px] font-bold bg-emerald-50 text-[#0B7B5E] border border-emerald-200 px-2 py-0.5 rounded-lg">
                           {tr(
-                            `وردت في ${patientDates.length} تواريخ`,
-                            `Matched on ${patientDates.length} dates`
+                            `وردت في ${patientDatesCount} تواريخ`,
+                            `Matched on ${patientDatesCount} dates`
                           )}
                         </span>
                       )}
@@ -612,6 +632,23 @@ export function ClinicalSearchView() {
             </div>
             );
           })}
+
+          {filteredResults.length > 0 && (
+            <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
+              <PaginationBar
+                page={searchPagination.page}
+                pageSize={searchPagination.pageSize}
+                totalItems={searchPagination.totalItems}
+                totalPages={searchPagination.totalPages}
+                onPageChange={searchPagination.setPage}
+                onPageSizeChange={searchPagination.setPageSize}
+                pageSizeOptions={[10, 20, 50]}
+                itemLabelAr="نتيجة"
+                itemLabelEn="results"
+                className="border-t-0"
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

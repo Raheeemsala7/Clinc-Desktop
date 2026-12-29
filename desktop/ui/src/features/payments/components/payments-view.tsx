@@ -12,6 +12,8 @@ import { PayRemainingModal } from './pay-remaining-modal';
 import { Loader2, Receipt, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 
 /**
  * دالة مساعدة للحصول على تاريخ اليوم بصيغة YYYY-MM-DD
@@ -128,6 +130,13 @@ export function PaymentsView() {
       return true;
     });
   }, [rawPayments, currentTab, searchQuery]);
+
+  const paymentsPagination = usePagination(filteredPayments, 15, [
+    selectedDate,
+    selectedDoctorId,
+    currentTab,
+    searchQuery,
+  ]);
 
   // 3. تصدير كشف المدفوعات بصيغة CSV تدعم اللغة العربية
   const handleExportCsv = () => {
@@ -353,15 +362,31 @@ export function PaymentsView() {
             </p>
           </div>
         ) : (
-          /* عرض بطاقات المدفوعات */
-          filteredPayments.map((payment) => (
-            <PaymentCardItem
-              key={payment.id}
-              payment={payment}
-              onPayRemaining={(p) => setSelectedPaymentForPay(p)}
-              onPrintReceipt={(p) => handlePrintReceipt(p)}
-            />
-          ))
+          /* عرض بطاقات المدفوعات مع ترقيم الصفحات */
+          <>
+            {paymentsPagination.paginatedItems.map((payment) => (
+              <PaymentCardItem
+                key={payment.id}
+                payment={payment}
+                onPayRemaining={(p) => setSelectedPaymentForPay(p)}
+                onPrintReceipt={(p) => handlePrintReceipt(p)}
+              />
+            ))}
+            <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
+              <PaginationBar
+                page={paymentsPagination.page}
+                pageSize={paymentsPagination.pageSize}
+                totalItems={paymentsPagination.totalItems}
+                totalPages={paymentsPagination.totalPages}
+                onPageChange={paymentsPagination.setPage}
+                onPageSizeChange={paymentsPagination.setPageSize}
+                pageSizeOptions={[15, 30, 50]}
+                itemLabelAr="عملية دفع"
+                itemLabelEn="payments"
+                className="border-t-0"
+              />
+            </div>
+          </>
         )}
       </div>
 

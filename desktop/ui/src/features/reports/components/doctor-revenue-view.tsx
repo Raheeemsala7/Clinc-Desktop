@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { openInNewWindow } from '@/shared/utils/open-window';
 
 interface ConsultationItem {
@@ -248,6 +250,15 @@ export function DoctorRevenueView() {
       (item.doctorName && item.doctorName.toLowerCase().includes(q))
     );
   });
+
+  const revenuePagination = usePagination(filteredConsultations, 15, [
+    period,
+    fromDate,
+    toDate,
+    selectedDoctorId,
+    tableSearch,
+    statusFilter,
+  ]);
 
   const currencyLabel = tr('ج.م', 'EGP');
 
@@ -760,7 +771,7 @@ export function DoctorRevenueView() {
           <>
             {/* عرض شاشات الموبايل والأجهزة الصغيرة (بطاقات سريعة ومتجاوبة) */}
             <div className="block md:hidden space-y-3">
-              {filteredConsultations.map((c, idx) => (
+              {revenuePagination.paginatedItems.map((c, idx) => (
                 <div
                   key={`mobile-${c.id}`}
                   className="p-4 bg-slate-50/70 hover:bg-[#E3F5EE]/40 rounded-2xl border border-slate-200 text-xs space-y-3 transition-colors shadow-2xs"
@@ -768,7 +779,7 @@ export function DoctorRevenueView() {
                   <div className="flex items-start justify-between gap-2 border-b border-slate-200/60 pb-2.5">
                     <div className="flex items-center gap-2">
                       <span className="w-6 h-6 rounded-lg bg-[#074C3A] text-white font-bold font-mono text-[11px] flex items-center justify-center shrink-0">
-                        #{idx + 1}
+                        #{revenuePagination.startIndex + idx + 1}
                       </span>
                       <div>
                         {renderPatientNameLink(c, 'font-black text-sm text-[#074C3A]')}
@@ -868,10 +879,10 @@ export function DoctorRevenueView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredConsultations.map((c, idx) => (
+                  {revenuePagination.paginatedItems.map((c, idx) => (
                     <tr key={c.id} className="hover:bg-[#E3F5EE]/30 transition-colors">
                       <td className="py-3 px-3 text-center text-slate-400 font-bold font-mono">
-                        {idx + 1}
+                        {revenuePagination.startIndex + idx + 1}
                       </td>
                       <td className="py-3 px-3">
                         {renderPatientNameLink(c, 'font-black text-sm text-[#074C3A]')}
@@ -928,6 +939,19 @@ export function DoctorRevenueView() {
                 </tbody>
               </table>
             </div>
+
+            <PaginationBar
+              page={revenuePagination.page}
+              pageSize={revenuePagination.pageSize}
+              totalItems={revenuePagination.totalItems}
+              totalPages={revenuePagination.totalPages}
+              onPageChange={revenuePagination.setPage}
+              onPageSizeChange={revenuePagination.setPageSize}
+              pageSizeOptions={[15, 30, 50]}
+              itemLabelAr="كشف"
+              itemLabelEn="consultations"
+              className="-mx-5 -mb-5 rounded-b-3xl"
+            />
           </>
         )}
       </div>

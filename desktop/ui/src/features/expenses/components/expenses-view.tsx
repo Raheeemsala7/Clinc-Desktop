@@ -15,6 +15,8 @@ import { ExpenseCardItem } from './expense-card-item';
 import { CreateExpenseModal } from './create-expense-modal';
 import { RejectExpenseModal } from './reject-expense-modal';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 
 interface ExpensesViewProps {
   isAdmin?: boolean;
@@ -93,6 +95,13 @@ export function ExpensesView({ isAdmin }: ExpensesViewProps) {
       return true;
     });
   }, [rawExpenses, currentTab, selectedCategory, searchQuery]);
+
+  const expensesPagination = usePagination(filteredExpenses, 15, [
+    currentTab,
+    selectedCategory,
+    selectedMonth,
+    searchQuery,
+  ]);
 
   const handleRefresh = () => {
     refetchBudget();
@@ -197,7 +206,7 @@ export function ExpensesView({ isAdmin }: ExpensesViewProps) {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredExpenses.map((expense) => (
+          {expensesPagination.paginatedItems.map((expense) => (
             <ExpenseCardItem
               key={expense.id}
               expense={expense}
@@ -205,6 +214,20 @@ export function ExpensesView({ isAdmin }: ExpensesViewProps) {
               onReject={(exp) => setSelectedExpenseForReject(exp)}
             />
           ))}
+          <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
+            <PaginationBar
+              page={expensesPagination.page}
+              pageSize={expensesPagination.pageSize}
+              totalItems={expensesPagination.totalItems}
+              totalPages={expensesPagination.totalPages}
+              onPageChange={expensesPagination.setPage}
+              onPageSizeChange={expensesPagination.setPageSize}
+              pageSizeOptions={[15, 30, 50]}
+              itemLabelAr="مصروف"
+              itemLabelEn="expenses"
+              className="border-t-0"
+            />
+          </div>
         </div>
       )}
 

@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { FileText, Pill } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 import { PatientVisitItem } from '../types/patient';
 
 interface PatientVisitsTableProps {
@@ -27,6 +29,7 @@ function formatDate(dateStr?: string | null): string {
 
 export function PatientVisitsTable({ visits, onViewPrescription }: PatientVisitsTableProps) {
   const { tr } = useAppLocale();
+  const visitsPagination = usePagination(visits || [], 8, [visits?.length || 0]);
 
   if (!visits || visits.length === 0) {
     return (
@@ -123,20 +126,21 @@ export function PatientVisitsTable({ visits, onViewPrescription }: PatientVisits
   };
 
   return (
-    <div className="overflow-x-auto select-none">
-      <table className="w-full text-start border-collapse text-xs">
-        <thead>
-          <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-400 font-bold">
-            <th className="py-3 px-4 text-start">{tr('التاريخ', 'Date')}</th>
-            <th className="py-3 px-4 text-center">{tr('النوع', 'Type')}</th>
-            <th className="py-3 px-4 text-center">{tr('الطبيب', 'Doctor')}</th>
-            <th className="py-3 px-4 text-center">{tr('الحالة', 'Status')}</th>
-            <th className="py-3 px-4 text-end">{tr('الرسوم', 'Fee')}</th>
-            <th className="py-3 px-4 text-center">{tr('الإجراءات الطبية', 'Medical Actions')}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 font-bold">
-          {visits.map((v) => (
+    <div className="space-y-0 select-none">
+      <div className="overflow-x-auto">
+        <table className="w-full text-start border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-slate-100 bg-slate-50/50 text-slate-400 font-bold">
+              <th className="py-3 px-4 text-start">{tr('التاريخ', 'Date')}</th>
+              <th className="py-3 px-4 text-center">{tr('النوع', 'Type')}</th>
+              <th className="py-3 px-4 text-center">{tr('الطبيب', 'Doctor')}</th>
+              <th className="py-3 px-4 text-center">{tr('الحالة', 'Status')}</th>
+              <th className="py-3 px-4 text-end">{tr('الرسوم', 'Fee')}</th>
+              <th className="py-3 px-4 text-center">{tr('الإجراءات الطبية', 'Medical Actions')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 font-bold">
+            {visitsPagination.paginatedItems.map((v) => (
             <tr key={v.id} className="hover:bg-slate-50/50 transition-colors">
               {/* التاريخ */}
               <td className="py-3 px-4 text-start font-mono text-slate-600">
@@ -196,8 +200,20 @@ export function PatientVisitsTable({ visits, onViewPrescription }: PatientVisits
               </td>
             </tr>
           ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
+      <PaginationBar
+        page={visitsPagination.page}
+        pageSize={visitsPagination.pageSize}
+        totalItems={visitsPagination.totalItems}
+        totalPages={visitsPagination.totalPages}
+        onPageChange={visitsPagination.setPage}
+        itemLabelAr="زيارة"
+        itemLabelEn="visits"
+        hideIfSinglePage
+        compact
+      />
     </div>
   );
 }

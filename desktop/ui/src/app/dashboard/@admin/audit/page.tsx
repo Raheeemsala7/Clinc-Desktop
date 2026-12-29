@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from 'react';
 import { History, Search, CheckCircle2 } from 'lucide-react';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
+import { usePagination } from '@/shared/hooks/use-pagination';
+import { PaginationBar } from '@/shared/components/pagination-bar';
 
 interface AuditLogItem {
   id: string;
@@ -146,6 +148,8 @@ export default function AdminAuditPage() {
     );
   });
 
+  const auditPagination = usePagination(filteredLogs, 15, [searchTerm]);
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6" dir={dir}>
       {/* 1. الترويسة الرئيسية */}
@@ -192,7 +196,7 @@ export default function AdminAuditPage() {
         </h2>
 
         <div className="space-y-3">
-          {filteredLogs.map((log) => (
+          {auditPagination.paginatedItems.map((log) => (
             <div
               key={log.id}
               className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-[#E3F5EE]/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
@@ -223,6 +227,20 @@ export default function AdminAuditPage() {
             </div>
           ))}
         </div>
+
+        <PaginationBar
+          page={auditPagination.page}
+          pageSize={auditPagination.pageSize}
+          totalItems={auditPagination.totalItems}
+          totalPages={auditPagination.totalPages}
+          onPageChange={auditPagination.setPage}
+          onPageSizeChange={auditPagination.setPageSize}
+          pageSizeOptions={[10, 15, 30, 50]}
+          itemLabelAr="حركة"
+          itemLabelEn="logs"
+          hideIfSinglePage
+          className="-mx-6 -mb-6 rounded-b-3xl"
+        />
       </div>
     </div>
   );
