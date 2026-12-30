@@ -238,58 +238,9 @@ export function EntPaperSheet({
     }
   };
 
+  // اختصارات لوحة المفاتيح تُدار بشكل موحد داخل ExamJumpSidebar (Ctrl + حرف القسم أو Alt + الحرف)
   const onJumpToSectionRef = React.useRef(onJumpToSection);
   onJumpToSectionRef.current = onJumpToSection;
-
-  // الاستماع لاختصارات لوحة المفاتيح H, E, D, V أو Alt+H, Alt+E, Alt+D, Alt+V
-  useEffect(() => {
-    const triggerJump = (sectionId: string, focusSelector?: string) => {
-      if (onJumpToSectionRef.current) {
-        onJumpToSectionRef.current(sectionId, focusSelector);
-      } else {
-        jumpToSection(sectionId, focusSelector);
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const targetTag = (e.target as HTMLElement)?.tagName?.toUpperCase();
-      const isInputFocused =
-        targetTag === 'INPUT' ||
-        targetTag === 'TEXTAREA' ||
-        (e.target as HTMLElement)?.isContentEditable;
-
-      const key = e.key.toUpperCase();
-      const match = (letter: string) =>
-        (e.altKey && key === letter) ||
-        (!isInputFocused && !e.ctrlKey && !e.altKey && !e.metaKey && key === letter);
-
-      if (match('H')) {
-        e.preventDefault();
-        triggerJump('section-history', 'textarea');
-      } else if (match('E')) {
-        e.preventDefault();
-        triggerJump('section-examination', 'input, textarea');
-      } else if (match('N')) {
-        e.preventDefault();
-        triggerJump('section-nose', 'input, textarea');
-      } else if (match('L')) {
-        e.preventDefault();
-        triggerJump('section-larynx', 'input, textarea');
-      } else if (match('D')) {
-        e.preventDefault();
-        triggerJump('section-diagnosis', 'textarea, input');
-      } else if (match('V')) {
-        e.preventDefault();
-        triggerJump('section-visits', 'textarea, input');
-      } else if (match('C') && !isInputFocused) {
-        e.preventDefault();
-        triggerJump('section-complaint', 'textarea');
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   // تحديث فحص الأذن
   const updateEar = (side: 'rt' | 'lt', prop: string, val: string) => {
@@ -742,7 +693,7 @@ export function EntPaperSheet({
             !(examData.nb || '').trim() ? 'print:hidden' : ''
           }`}
         >
-          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">
             NB:
           </span>
           <PaperTextarea
@@ -756,7 +707,7 @@ export function EntPaperSheet({
 
         {/* Complaint (الشكوى الرئيسية) */}
         <div id="section-complaint" className="space-y-1 pt-1 scroll-mt-24 transition-all duration-300">
-          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Complaint:</span>
+          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300">Complaint:</span>
           <PaperTextarea
             rows={isPrintOnly ? (examData.complaint ? 1 : 1) : 2}
             value={examData.complaint || ''}
@@ -768,7 +719,7 @@ export function EntPaperSheet({
 
         {/* History of present illness (تاريخ المرض الحالي) */}
         <div id="section-history" className="space-y-1 scroll-mt-24 transition-all duration-300">
-          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">History of present illness:</span>
+          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 border border-blue-300">History of present illness:</span>
           <PaperTextarea
             rows={isPrintOnly ? (examData.historyOfPresentIllness ? 2 : 2) : 4}
             value={examData.historyOfPresentIllness || ''}
@@ -780,7 +731,7 @@ export function EntPaperSheet({
 
         {/* Past history (التاريخ المرضي السابق) */}
         <div id="section-past-history" className="space-y-1.5 text-[12px] scroll-mt-24 transition-all duration-300">
-          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-900 border border-indigo-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Past history:</span>
+          <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-900 border border-indigo-300">Past history:</span>
 
           <div className="flex items-baseline gap-1">
             <span className="font-bold shrink-0 text-indigo-950">- Medical problems:</span>
@@ -834,7 +785,7 @@ export function EntPaperSheet({
         {/* Examination : & فحص الأذن (Ear) المكبّر والمطابق للصورة المرفقة */}
         <div id="section-examination" className="space-y-1 scroll-mt-24 transition-all duration-300">
           <div className="flex items-center justify-between">
-            <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Examination :</span>
+            <span className="font-black text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">Examination :</span>
           </div>
 
           <div className="grid grid-cols-12 gap-1.5 items-start">
@@ -1005,7 +956,7 @@ export function EntPaperSheet({
         {/* عنوان فحص الأنف (Nose) في المنتصف */}
         <div id="section-nose" className="space-y-3 scroll-mt-24 transition-all duration-300">
           <div className="text-center font-black text-[16px]">
-            <span className="inline-block px-4 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+            <span className="inline-block px-4 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
               Nose
             </span>
           </div>
@@ -1099,7 +1050,7 @@ export function EntPaperSheet({
         {/* Oropharynx & Mallampati classification */}
         <div className="grid grid-cols-12 gap-3 items-start">
           <div className="col-span-7 space-y-2">
-            <span className="font-black text-[14px] inline-block px-3 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+            <span className="font-black text-[14px] inline-block px-3 py-0.5 rounded-md bg-teal-100 text-teal-900 border border-teal-300">
               Oropharynx
             </span>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
@@ -1197,7 +1148,7 @@ export function EntPaperSheet({
         {/* Larynx & Head & Neck */}
         <div id="section-larynx" className="space-y-1 scroll-mt-24 transition-all duration-300">
           <div className="text-center font-black text-[15px]">
-            <span className="inline-block px-4 py-0.5 rounded-full bg-teal-100 text-teal-900 border border-teal-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+            <span className="inline-block px-4 py-0.5 rounded-full bg-teal-100 text-teal-900 border border-teal-300">
               Larynx & Head & Neck
             </span>
           </div>
@@ -1247,7 +1198,7 @@ export function EntPaperSheet({
 
         {/* Investigations (فحوصات الحاضر والمطلوب مع إمكانية إضافة وحذف أكثر من فحص) */}
         <div className="space-y-2 text-[12px]">
-          <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Investigations:</span>
+          <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300">Investigations:</span>
 
           {/* قسم Present (الفحوصات الحاضرة مع المريض) */}
           <div className="space-y-1 pl-1">
@@ -1360,7 +1311,7 @@ export function EntPaperSheet({
         {/* Diagnosis (التشخيص الطبي) - تم وضعه قبل Treatment مباشرة بناءً على طلب الدكتور */}
         <div id="section-diagnosis" className="space-y-1 scroll-mt-24 transition-all duration-300">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-rose-100 text-rose-900 border border-rose-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline shrink-0">Diagnosis:</span>
+            <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-rose-100 text-rose-900 border border-rose-300 shrink-0">Diagnosis:</span>
             <PaperTextarea
               rows={1}
               value={examData.diagnosis || ''}
@@ -1377,7 +1328,7 @@ export function EntPaperSheet({
         {/* Treatment (يعرض تلقائياً أسماء الأدوية فقط مرتبة بتاريخ كتابة الروشتة + ملاحظات خطة العلاج) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">
+            <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300">
               Treatment:
             </span>
             {!isPrintOnly && onGoToPrescription && (
@@ -1404,7 +1355,7 @@ export function EntPaperSheet({
                 >
                   <span
                     dir="ltr"
-                    className="font-mono font-black text-[#074C3A] bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded text-[11px] print:bg-transparent print:border-none print:text-black print:p-0 shrink-0"
+                    className="font-mono font-black text-[#074C3A] bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded text-[11px] shrink-0"
                   >
                     {group.date}:
                   </span>
@@ -1437,7 +1388,7 @@ export function EntPaperSheet({
         {/* Follow up & Operations */}
         <div className="space-y-1.5 text-[12px]">
           <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline shrink-0">Follow up:</span>
+            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 shrink-0">Follow up:</span>
             <PaperTextarea
               rows={1}
               value={examData.followUpDate || ''}
@@ -1448,7 +1399,7 @@ export function EntPaperSheet({
           </div>
 
           <div className="flex items-baseline gap-1.5">
-            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline shrink-0">Operation Needed:</span>
+            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 shrink-0">Operation Needed:</span>
             <PaperTextarea
               rows={1}
               value={examData.operationNeeded || ''}
@@ -1459,7 +1410,7 @@ export function EntPaperSheet({
           </div>
 
           <div className="space-y-1">
-            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Operative data:</span>
+            <span className="font-bold text-[13px] inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300">Operative data:</span>
             <PaperTextarea
               rows={2}
               value={examData.operativeData || ''}
@@ -1475,7 +1426,7 @@ export function EntPaperSheet({
           {/* قسم الزيارات الإضافية المتعددة (2nd, 3rd, 4th, 5th... Visits) */}
           <div id="section-visits" className="space-y-2 pt-1 scroll-mt-24 transition-all duration-300">
             <div className="flex items-center justify-between">
-              <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-purple-100 text-purple-900 border border-purple-300 print:bg-transparent print:border-none print:text-black print:p-0 print:underline">Visits History:</span>
+              <span className="font-black text-[13px] inline-block px-3 py-0.5 rounded-md bg-purple-100 text-purple-900 border border-purple-300">Visits History:</span>
               {!isPrintOnly && (
                 <button
                   type="button"
