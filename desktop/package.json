@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "name": "clinic-management-desktop",
   "version": "1.0.33",
@@ -29,3 +30,36 @@
     ]
   }
 }
+=======
+{
+  "name": "clinic-management-desktop",
+  "version": "1.0.32",
+  "description": "Clinic Management Desktop Application for Windows",
+  "main": "dist/main/index.js",
+  "author": "Clinic Team",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:main": "node init && tsc -p tsconfig.json && node -e \"const fs = require('fs'); if (fs.existsSync('src/renderer')) fs.cpSync('src/renderer', 'dist/renderer', {recursive: true, force: true});\"",
+    "build:server": "node init && cd ../server && pnpm run build",
+    "build:next": "node init && cd ui && pnpm run build",
+    "build": "node init && pnpm run build:main",
+    "start": "node init && electron .",
+    "dev": "node init && tsc -p tsconfig.json && electron .",
+    "dist": "node ../scripts/prepare-standalone-frontend.js && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.5.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron"
+    ]
+  }
+}
+>>>>>>> b49d51af27fab3db86f9b24e4c268f80e816c5cf
