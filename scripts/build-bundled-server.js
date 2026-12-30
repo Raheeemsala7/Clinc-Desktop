@@ -13,9 +13,27 @@ if (!fs.existsSync(outDir)) {
   fs.mkdirSync(outDir, { recursive: true });
 }
 
+function resolvePnpmSubpath(pkgPrefix, subpath) {
+  const roots = [
+    path.join(serverDir, 'node_modules', '.pnpm'),
+    path.join(rootDir, 'node_modules', '.pnpm'),
+  ];
+  for (const pnpmRoot of roots) {
+    if (!fs.existsSync(pnpmRoot)) continue;
+    const dirs = fs.readdirSync(pnpmRoot).filter((d) => d.startsWith(pkgPrefix));
+    for (const d of dirs) {
+      const candidate = path.join(pnpmRoot, d, 'node_modules', subpath);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 // 1. Run esbuild to bundle server into a single file
 console.log('📦 [BUNDLE] Running esbuild on server/src/server.ts...');
-const esbuildExe = path.join(serverDir, 'node_modules', '.pnpm', '@esbuild+win32-x64@0.27.0', 'node_modules', '@esbuild', 'win32-x64', 'esbuild.exe');
+const esbuildExe =
+  resolvePnpmSubpath('@esbuild+win32-x64@', path.join('@esbuild', 'win32-x64', 'esbuild.exe')) ||
+  require.resolve('@esbuild/win32-x64/esbuild.exe', { paths: [serverDir, rootDir] });
 const esbuildCmd = `"${esbuildExe}" src/server.ts --bundle --platform=node --target=node20 --minify --legal-comments=none --outfile="${path.join(outDir, 'server.js')}" --external:argon2`;
 execSync(esbuildCmd, { cwd: serverDir, stdio: 'inherit' });
 
@@ -33,7 +51,7 @@ if (!fs.existsSync(argonBinary)) {
   fs.mkdirSync(targetArgon, { recursive: true });
 
   // Copy argon2 files
-  const argonSource = path.join(serverDir, 'node_modules', 'argon2');
+  const argonSource = fs.realpathSync(path.join(serverDir, 'node_modules', 'argon2'));
   fs.cpSync(argonSource, targetArgon, { recursive: true, dereference: true });
 
   // Patch argon2.js to directly point to the napi-v3 binary without @mapbox/node-pre-gyp
@@ -48,7 +66,10 @@ if (!fs.existsSync(argonBinary)) {
 
 if (!fs.existsSync(targetPhc)) {
   fs.mkdirSync(targetPhc, { recursive: true });
-  const phcSource = path.join(serverDir, 'node_modules', '.pnpm', '@phc+format@1.0.0', 'node_modules', '@phc', 'format');
+  const phcSource = resolvePnpmSubpath('@phc+format@', path.join('@phc', 'format'));
+  if (!phcSource) {
+    throw new Error('Could not locate @phc/format package in server or root .pnpm store');
+  }
   fs.cpSync(phcSource, targetPhc, { recursive: true, dereference: true });
 }
 
