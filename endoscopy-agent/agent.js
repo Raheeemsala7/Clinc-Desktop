@@ -50,7 +50,8 @@ function loadConfig() {
   let fileCfg = {};
   if (fs.existsSync(CONFIG_PATH)) {
     try {
-      fileCfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+      const rawCfg = fs.readFileSync(CONFIG_PATH, 'utf8').replace(/^\uFEFF/, '');
+      fileCfg = JSON.parse(rawCfg);
     } catch (err) {
       console.error('❌ Failed to parse config.json:', err.message);
     }
@@ -271,7 +272,8 @@ async function discoverMedoraServer() {
 function loadAgentState() {
   try {
     if (fs.existsSync(STATE_PATH)) {
-      const data = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+      const rawState = fs.readFileSync(STATE_PATH, 'utf8').replace(/^\uFEFF/, '');
+      const data = JSON.parse(rawState);
       return {
         watermarks: data.watermarks && typeof data.watermarks === 'object' ? data.watermarks : {},
         reportedFiles: new Set(Array.isArray(data.reportedFiles) ? data.reportedFiles : []),

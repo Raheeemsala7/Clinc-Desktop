@@ -1138,6 +1138,11 @@ export class AppointmentsService {
       );
     }
 
+    if (action === 'finish-exam' || action === 'complete' || action === 'checkout' || action === 'cancel') {
+      const { EndoscopyService } = await import('./endoscopy.service');
+      EndoscopyService.clearActiveContextByAppointment(appt.id);
+    }
+
     if (action === 'finish-exam' || action === 'complete' || action === 'checkout') {
       await Visit.updateMany(
         { appointmentId: appt.id, status: 'OPEN' },

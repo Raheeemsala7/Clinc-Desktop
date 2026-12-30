@@ -1,4 +1,4 @@
-# تشغيل هذا السكريبت كمسؤول لإزالة خدمة ربط المنظار المخفية بالكامل (للمطور فقط)
+# Run as Administrator via UNINSTALL.bat to completely remove Medora Endoscopy Agent
 $TaskName = "MedoraEndoscopyAgent"
 $InstallDir = "C:\ProgramData\MedoraEndoscopyAgent"
 
@@ -17,4 +17,4 @@ if (Test-Path $InstallDir) {
     Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "✅ تم إيقاف وإزالة خدمة MedoraEndoscopyAgent بالكامل." -ForegroundColor Green
+Write-Host "[OK] MedoraEndoscopyAgent service and files removed completely." -ForegroundColor Green

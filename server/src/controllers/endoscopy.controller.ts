@@ -114,6 +114,41 @@ export class EndoscopyController {
   previewAgentFile = asyncHandler(async (req: Request, res: Response) => {
     await EndoscopyService.previewAgentFile(String(req.query.file || ''), req, res);
   });
+
+  setActiveContext = asyncHandler(async (req: Request, res: Response) => {
+    const role = String(req.user?.role || '').toUpperCase();
+    // فقط الطبيب أو المدير يحدّد المريض النشط لاستقبال فيديوهات المنظار (الاستقبال لا يؤثر على توجيه المنظار)
+    if (role !== 'DOCTOR' && role !== 'ADMIN') {
+      const current = EndoscopyService.getActiveContext();
+      sendSuccess(res, { isTarget: false, activeTarget: current });
+      return;
+    }
+
+    const result = await EndoscopyService.setActiveContext({
+      patientId: String(req.body?.patientId || ''),
+      appointmentId: req.body?.appointmentId ?? null,
+      windowId: req.body?.windowId ? String(req.body.windowId) : undefined,
+      source: req.body?.source === 'profile' ? 'profile' : 'exam',
+      isHeartbeat: Boolean(req.body?.isHeartbeat),
+    });
+    sendSuccess(res, result);
+  });
+
+  clearActiveContext = asyncHandler(async (req: Request, res: Response) => {
+    const role = String(req.user?.role || '').toUpperCase();
+    if (role !== 'DOCTOR' && role !== 'ADMIN') {
+      sendSuccess(res, { cleared: false });
+      return;
+    }
+
+    const windowId = req.query.windowId
+      ? String(req.query.windowId)
+      : req.body?.windowId
+        ? String(req.body.windowId)
+        : undefined;
+    const result = EndoscopyService.clearActiveContext(windowId);
+    sendSuccess(res, result);
+  });
 }
 
 export const endoscopyController = new EndoscopyController();

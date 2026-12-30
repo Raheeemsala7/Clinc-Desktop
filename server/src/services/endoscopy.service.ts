@@ -6,6 +6,18 @@ import { Request, Response } from 'express';
 import { Appointment, EndoscopyVideo, IEndoscopyVideo, Patient, Setting } from '../models';
 import { RealtimeService } from '../realtime/socket.server';
 import { BadRequestError, NotFoundError } from '../utils/errors';
+import { getTodayClinicDate } from '../utils/clinic-date';
+
+interface ActiveEndoscopyContext {
+  patientId: string;
+  patientName: string;
+  appointmentId: string | null;
+  windowId: string;
+  source: 'exam' | 'profile';
+  updatedAt: number;
+}
+
+const ACTIVE_CONTEXT_TTL_MS = 3 * 60 * 1000; // 3 دقائق (تتجدد كل 25 ثانية طالما صفحة الكشف مفتوحة)
 
 const SETTING_AGENT_URL = 'endoscopyAgentUrl';
 const SETTING_AGENT_LAST_SEEN = 'endoscopyAgentLastSeenAt';
@@ -186,6 +198,95 @@ function requestAgentJson(
 }
 
 export class EndoscopyService {
+  private static activeContext: ActiveEndoscopyContext | null = null;
+
+  static getActiveContext(): ActiveEndoscopyContext | null {
+    if (!this.activeContext) return null;
+    if (Date.now() - this.activeContext.updatedAt > ACTIVE_CONTEXT_TTL_MS) {
+      this.activeContext = null;
+      return null;
+    }
+    return this.activeContext;
+  }
+
+  static async setActiveContext(input: {
+    patientId: string;
+    appointmentId?: string | null;
+    windowId?: string;
+    source?: 'exam' | 'profile';
+    isHeartbeat?: boolean;
+  }) {
+    const cleanPatientId = String(input.patientId || '').trim();
+    if (!cleanPatientId) {
+      throw new BadRequestError('يرجى تحديد المريض');
+    }
+
+    const windowId = String(input.windowId || 'default').trim() || 'default';
+    const source: 'exam' | 'profile' = input.source === 'profile' ? 'profile' : 'exam';
+    const existing = this.getActiveContext();
+
+    // نبضة الخلفية (heartbeat) لا تسرق التركيز من نافذة كشف أخرى مفتوحة ونشطة حالياً
+    if (input.isHeartbeat && existing && existing.windowId !== windowId) {
+      return {
+        isTarget: existing.patientId === cleanPatientId,
+        activeTarget: existing,
+      };
+    }
+
+    // تسريع عند تجديد نفس المريض والنافذة بدون استعلام قاعدة بيانات متكرر
+    if (
+      existing &&
+      existing.patientId === cleanPatientId &&
+      existing.windowId === windowId
+    ) {
+      existing.updatedAt = Date.now();
+      if (input.appointmentId !== undefined) {
+        existing.appointmentId = input.appointmentId || null;
+      }
+      existing.source = source;
+      return {
+        isTarget: true,
+        activeTarget: existing,
+      };
+    }
+
+    const patient = await Patient.findById(cleanPatientId).select('fullName').lean();
+    if (!patient) {
+      throw new NotFoundError('المريض غير موجود');
+    }
+
+    const nextCtx: ActiveEndoscopyContext = {
+      patientId: String((patient as any)._id),
+      patientName: String((patient as any).fullName || '').trim(),
+      appointmentId: input.appointmentId ? String(input.appointmentId).trim() : null,
+      windowId,
+      source,
+      updatedAt: Date.now(),
+    };
+    this.activeContext = nextCtx;
+
+    return {
+      isTarget: true,
+      activeTarget: nextCtx,
+    };
+  }
+
+  static clearActiveContext(windowId?: string) {
+    if (!this.activeContext) return { cleared: false };
+    if (!windowId || this.activeContext.windowId === windowId) {
+      this.activeContext = null;
+      return { cleared: true };
+    }
+    return { cleared: false };
+  }
+
+  static clearActiveContextByAppointment(appointmentId?: string | null) {
+    if (!appointmentId || !this.activeContext) return;
+    if (this.activeContext.appointmentId === String(appointmentId)) {
+      this.activeContext = null;
+    }
+  }
+
   static async getExpectedSecret(): Promise<string> {
     const custom = await getSettingValue(SETTING_AGENT_SECRET);
     return custom || DEFAULT_AGENT_SECRET;
@@ -241,6 +342,7 @@ export class EndoscopyService {
       }
     }
 
+    const activeCtx = this.getActiveContext();
     return {
       online,
       agentUrl: agentUrl || null,
@@ -249,6 +351,15 @@ export class EndoscopyService {
       pendingCount,
       serverLanIps: getServerLanIps(),
       serverPort: Number(process.env.PORT) || 4000,
+      activeTarget: activeCtx
+        ? {
+            patientId: activeCtx.patientId,
+            patientName: activeCtx.patientName,
+            appointmentId: activeCtx.appointmentId,
+            windowId: activeCtx.windowId,
+            source: activeCtx.source,
+          }
+        : null,
     };
   }
 
@@ -287,23 +398,41 @@ export class EndoscopyService {
       return { video: existing, duplicate: true };
     }
 
-    // البحث عن المريض المفتوح حالياً في غرفة الكشف (IN_PROGRESS)
-    const activeAppointment = await Appointment.findOne({ status: 'IN_PROGRESS' })
-      .sort({ startedAt: -1, updatedAt: -1 })
-      .lean();
-
     let patientId: string | null = null;
     let appointmentId: string | null = null;
     let patientName: string | null = null;
     let status: 'PENDING' | 'LINKED' = 'PENDING';
 
-    if (activeAppointment?.patientId) {
-      const patient = await Patient.findById(activeAppointment.patientId).lean();
+    // الأولوية 1: المريض المفتوحة استمارة كشفه أو ملفه فعلياً أمام الطبيب الآن
+    const activeCtx = this.getActiveContext();
+    if (activeCtx?.patientId) {
+      const patient = await Patient.findById(activeCtx.patientId).select('fullName').lean();
       if (patient) {
         patientId = String((patient as any)._id);
-        appointmentId = String((activeAppointment as any)._id);
-        patientName = String((patient as any).fullName || '').trim() || null;
+        appointmentId = activeCtx.appointmentId || null;
+        patientName = String((patient as any).fullName || activeCtx.patientName || '').trim() || null;
         status = 'LINKED';
+      }
+    }
+
+    // الأولوية 2 (احتياطي فقط إذا لم تكن هناك صفحة كشف مفتوحة): المريض الجاري كشفه اليوم فقط (وليس من أيام سابقة)
+    if (!patientId) {
+      const todayClinicDate = getTodayClinicDate();
+      const activeAppointment = await Appointment.findOne({
+        status: 'IN_PROGRESS',
+        clinicDate: todayClinicDate,
+      })
+        .sort({ startedAt: -1, updatedAt: -1 })
+        .lean();
+
+      if (activeAppointment?.patientId) {
+        const patient = await Patient.findById(activeAppointment.patientId).select('fullName').lean();
+        if (patient) {
+          patientId = String((patient as any)._id);
+          appointmentId = String((activeAppointment as any)._id);
+          patientName = String((patient as any).fullName || '').trim() || null;
+          status = 'LINKED';
+        }
       }
     }
 

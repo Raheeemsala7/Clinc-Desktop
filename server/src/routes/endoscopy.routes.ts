@@ -13,6 +13,8 @@ router.use(authMiddleware);
 
 router.get('/status', endoscopyController.getStatus);
 router.get('/pending', endoscopyController.listPending);
+router.post('/active-context', endoscopyController.setActiveContext);
+router.delete('/active-context', endoscopyController.clearActiveContext);
 router.get('/patient/:patientId', endoscopyController.listPatientVideos);
 router.get('/agent/browse', endoscopyController.browseAgentFolder);
 router.post('/agent/config', endoscopyController.updateAgentConfig);

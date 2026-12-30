@@ -1,6 +1,6 @@
-# تشغيل هذا السكريبت كمسؤول (Run as Administrator) على جهاز المنظار مرة واحدة فقط
-# يقوم بتثبيت الأداة كخدمة نظام مخفية تماماً (NT AUTHORITY\SYSTEM) تعمل مع إقلاع الويندوز
-# بدون أي نافذة سوداء وبدون إمكانية إغلاقها أو العبث بملفاتها بالخطأ.
+# Run as Administrator on the Endoscopy PC (once) via INSTALL.bat
+# Installs Medora Endoscopy Agent as a hidden NT AUTHORITY\SYSTEM Scheduled Task
+# that starts automatically on Windows boot with zero visible console window.
 param(
     [string]$WatchFolder = "D:\EndoscopyVideos",
     [string]$MedoraServerUrl = "auto",
@@ -14,18 +14,30 @@ $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIde
     [Security.Principal.WindowsBuiltInRole]::Administrator
 )
 if (-not $isAdmin) {
-    Write-Host "❌ يجب تشغيل هذا السكريبت كمسؤول (Run as Administrator) أو عبر الضغط مرتين على INSTALL.bat." -ForegroundColor Red
+    Write-Host "[ERROR] Please run this script as Administrator (double-click INSTALL.bat)." -ForegroundColor Red
     exit 1
+}
+
+# Normalize Doctor Server URL input (auto / bare IP / IP:port / full URL)
+$MedoraServerUrl = if ($MedoraServerUrl) { $MedoraServerUrl.Trim() } else { "auto" }
+if ([string]::IsNullOrWhiteSpace($MedoraServerUrl) -or $MedoraServerUrl.ToLower() -eq "auto") {
+    $MedoraServerUrl = "auto"
+} elseif ($MedoraServerUrl -notmatch '^https?://') {
+    if ($MedoraServerUrl -match ':\d+$') {
+        $MedoraServerUrl = "http://$MedoraServerUrl"
+    } else {
+        $MedoraServerUrl = "http://${MedoraServerUrl}:4000"
+    }
 }
 
 $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $TaskName = "MedoraEndoscopyAgent"
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  تثبيت خدمة ربط جهاز المنظار المخفية (SYSTEM) - ميدورا (Medora)" -ForegroundColor Cyan
+Write-Host "  Medora Endoscopy Agent - Hidden SYSTEM Service Installer" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
-# 1. إيقاف أي نسخة سابقة شغالة قبل التحديث
+# 1. Stop any existing instance before updating
 try {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
@@ -35,14 +47,14 @@ Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyC
     Where-Object { $_.CommandLine -like "*agent.js*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
-# 2. تجهيز مجلد الخدمة المخفي في ProgramData ونسخ الملفات الأساسية
+# 2. Prepare hidden ProgramData directory and copy core files
 if (-not (Test-Path $InstallDir)) {
     New-Item -Path $InstallDir -ItemType Directory -Force | Out-Null
 }
 
 Copy-Item -Path (Join-Path $SourceDir "agent.js") -Destination (Join-Path $InstallDir "agent.js") -Force
 
-# نسخ node.exe المدمج داخل مجلد الخدمة بحيث لا يحتاج الجهاز لتثبيت Node.js إطلاقاً
+# Copy bundled portable node.exe so the PC does not need Node.js installed
 $TargetNode = Join-Path $InstallDir "node.exe"
 $SourceNodeCandidates = @(
     (Join-Path $SourceDir "node.exe"),
@@ -64,11 +76,11 @@ if (-not $CopiedNode -and -not (Test-Path $TargetNode)) {
     }
 }
 if (-not (Test-Path $TargetNode)) {
-    Write-Host "❌ لم يتم العثور على node.exe بجانب install-autostart.ps1." -ForegroundColor Red
+    Write-Host "[ERROR] node.exe was not found next to install-autostart.ps1." -ForegroundColor Red
     exit 1
 }
 
-# الاحتفاظ بمجلد المراقبة القديم إذا كان مثبتاً مسبقاً ولم يُمرّر مجلد مخصص
+# Preserve previously selected watchFolder when upgrading an existing install
 $ConfigPath = Join-Path $InstallDir "config.json"
 if ((Test-Path $ConfigPath) -and ($WatchFolder -eq "D:\EndoscopyVideos")) {
     try {
@@ -79,27 +91,29 @@ if ((Test-Path $ConfigPath) -and ($WatchFolder -eq "D:\EndoscopyVideos")) {
     } catch {}
 }
 
-$cfg = @{
+$cfgObj = [ordered]@{
     watchFolder      = $WatchFolder
     medoraServerUrl  = $MedoraServerUrl
     medoraServerPort = 4000
     autoDiscovery    = $true
     agentPort        = $AgentPort
     secretKey        = "medora-endoscopy-local-2026"
-} | ConvertTo-Json -Depth 3
-Set-Content -Path $ConfigPath -Value $cfg -Encoding UTF8
+}
+$cfgJson = $cfgObj | ConvertTo-Json -Depth 3
+# Write UTF-8 WITHOUT BOM so Node.js JSON.parse reads it cleanly on every version
+[System.IO.File]::WriteAllText($ConfigPath, $cfgJson + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
-# إخفاء المجلد وحماية الملفات من تعديل المستخدم العادي
+# Hide directory and protect from accidental edits by standard Windows users
 try {
     $dirItem = Get-Item -Path $InstallDir -Force
     $dirItem.Attributes = $dirItem.Attributes -bor [System.IO.FileAttributes]::Hidden -bor [System.IO.FileAttributes]::System
     icacls $InstallDir /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX" | Out-Null
 } catch {
-    Write-Host "[تنبيه] تعذر تطبيق صلاحيات الحماية بالكامل: $_" -ForegroundColor Yellow
+    Write-Host "[WARN] Could not apply full ACL hardening: $_" -ForegroundColor Yellow
 }
-Write-Host "[1/4] تم نسخ node.exe وملفات الخدمة في المجلد المخفي: $InstallDir" -ForegroundColor Green
+Write-Host "[1/4] Copied node.exe and agent files to hidden folder: $InstallDir" -ForegroundColor Green
 
-# 3. فتح منفذ الفايروول 8000
+# 3. Open Windows Firewall inbound TCP port 8000
 try {
     Remove-NetFirewallRule -DisplayName "Medora Endoscopy Stream" -ErrorAction SilentlyContinue | Out-Null
     New-NetFirewallRule `
@@ -109,12 +123,12 @@ try {
         -Protocol TCP `
         -Action Allow `
         -Profile Any | Out-Null
-    Write-Host "[2/4] تم فتح المنفذ $AgentPort في جدار الحماية (Windows Firewall)." -ForegroundColor Green
+    Write-Host "[2/4] Opened Windows Firewall TCP port $AgentPort." -ForegroundColor Green
 } catch {
-    Write-Host "[تحذير] تعذر فتح الفايروول تلقائياً: $_" -ForegroundColor Yellow
+    Write-Host "[WARN] Could not add firewall rule automatically: $_" -ForegroundColor Yellow
 }
 
-# 4. تسجيل مهمة نظام بصلاحية SYSTEM (Session 0 — مخفية 100% بدون أي نافذة سوداء وتعمل عند الإقلاع)
+# 4. Register hidden NT AUTHORITY\SYSTEM Scheduled Task (Session 0, starts on boot)
 $AgentJs = Join-Path $InstallDir "agent.js"
 $Action = New-ScheduledTaskAction -Execute $TargetNode -Argument "`"$AgentJs`"" -WorkingDirectory $InstallDir
 $Trigger = New-ScheduledTaskTrigger -AtStartup
@@ -122,6 +136,7 @@ $Principal = New-ScheduledTaskPrincipal -UserId "NT AUTHORITY\SYSTEM" -LogonType
 $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
     -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1) `
@@ -138,21 +153,22 @@ Register-ScheduledTask `
     -Force | Out-Null
 
 Start-ScheduledTask -TaskName $TaskName
-Write-Host "[3/4] تم تسجيل وتشغيل الخدمة بصلاحية SYSTEM المخفية بنجاح." -ForegroundColor Green
+Write-Host "[3/4] Registered and started hidden SYSTEM service: $TaskName" -ForegroundColor Green
 
-# 5. انتظار لحظة للاكتشاف التلقائي ثم التحقق من الخدمة
+# 5. Wait briefly for startup & LAN discovery, then verify health endpoint
 Start-Sleep -Seconds 3
 try {
     $health = Invoke-RestMethod -Uri "http://127.0.0.1:$AgentPort/health" -TimeoutSec 5
     if ($health.ok) {
-        Write-Host "[4/4] الخدمة نشطة ومخفية بنجاح!" -ForegroundColor Green
-        Write-Host "      • عنوان جهاز المنظار : $($health.agentUrl)" -ForegroundColor Cyan
-        Write-Host "      • لابتوب الدكتور     : $($health.medoraServerUrl) (متصل: $($health.medoraConnected))" -ForegroundColor Cyan
-        Write-Host "      • المجلد المراقب     : $($health.watchFolder)" -ForegroundColor Cyan
+        Write-Host "[4/4] Service is ONLINE and running hidden in the background!" -ForegroundColor Green
+        Write-Host "      - Endoscopy Agent URL : $($health.agentUrl)" -ForegroundColor Cyan
+        Write-Host "      - Doctor Medora URL   : $($health.medoraServerUrl) (Connected: $($health.medoraConnected))" -ForegroundColor Cyan
+        Write-Host "      - Watched Folder      : $($health.watchFolder)" -ForegroundColor Cyan
     }
 } catch {
-    Write-Host "⚠️ تم تسجيل الخدمة بنجاح — جاري بدء التشغيل في الخلفية." -ForegroundColor Yellow
+    Write-Host "[INFO] Service registered and starting in the background (check http://127.0.0.1:$AgentPort/health)." -ForegroundColor Yellow
 }
 
 Write-Host ""
-Write-Host "✅ تم التركيب بنجاح! يمكنك نزع الفلاشة الآن؛ افتح ميدورا على لابتوب الدكتور واضغط (مسار المجلد) لتحديد مجلد الفيديوهات." -ForegroundColor Green
+Write-Host "[DONE] Installation complete! You can safely unplug the USB drive now." -ForegroundColor Green
+Write-Host "       Open Medora on Doctor's laptop -> click 'Folder Path' to choose the videos folder." -ForegroundColor Green

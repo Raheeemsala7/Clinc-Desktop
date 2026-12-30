@@ -15,6 +15,14 @@ export interface EndoscopyVideoItem {
   updatedAt?: string;
 }
 
+export interface EndoscopyActiveTarget {
+  patientId: string;
+  patientName: string;
+  appointmentId?: string | null;
+  windowId: string;
+  source: 'exam' | 'profile';
+}
+
 export interface EndoscopyAgentStatus {
   online: boolean;
   agentUrl: string | null;
@@ -23,6 +31,7 @@ export interface EndoscopyAgentStatus {
   pendingCount: number;
   serverLanIps?: string[];
   serverPort?: number;
+  activeTarget?: EndoscopyActiveTarget | null;
 }
 
 export interface EndoscopyAgentFileItem {

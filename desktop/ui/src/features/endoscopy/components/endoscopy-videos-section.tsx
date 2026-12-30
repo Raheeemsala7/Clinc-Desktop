@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
 import {
   Video,
   Play,
@@ -17,6 +18,7 @@ import {
   X,
   FolderOpen,
   Settings,
+  Radio,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppLocale } from '@/shared/hooks/use-app-locale';
@@ -54,6 +56,13 @@ export function EndoscopyVideosSection({
   sectionId = 'section-endoscopy',
 }: EndoscopyVideosSectionProps) {
   const { isAr, dir, tr } = useAppLocale();
+  const { data: session } = useSession();
+  const userRole = String((session?.user as any)?.role || '').toUpperCase();
+  const canClaimActiveTarget = userRole === 'DOCTOR' || userRole === 'ADMIN';
+  const windowIdRef = useRef<string>(
+    `win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const [isActiveTarget, setIsActiveTarget] = useState(false);
   const [videos, setVideos] = useState<EndoscopyVideoItem[]>([]);
   const [pendingVideos, setPendingVideos] = useState<EndoscopyVideoItem[]>([]);
   const [agentStatus, setAgentStatus] = useState<EndoscopyAgentStatus | null>(null);
@@ -116,6 +125,9 @@ export function EndoscopyVideosSection({
         }
         if (statusData?.status && statusData.payload) {
           setAgentStatus(statusData.payload);
+          if (statusData.payload.activeTarget) {
+            setIsActiveTarget(statusData.payload.activeTarget.patientId === patientId);
+          }
         }
       } catch {
         // Silent fallback
@@ -130,6 +142,83 @@ export function EndoscopyVideosSection({
   useEffect(() => {
     void loadData(true);
   }, [loadData]);
+
+  // إخبار الخادم بالمريض المفتوحة استمارة كشفه حالياً أمام الطبيب حتى ترتبط فيديوهات المنظار به مباشرةً
+  const claimActiveContext = useCallback(
+    async (isHeartbeat = false, showToast = false) => {
+      if (!patientId || !canClaimActiveTarget) return;
+      try {
+        const res = await fetch('/api/endoscopy/active-context', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patientId,
+            appointmentId: appointmentId || null,
+            windowId: windowIdRef.current,
+            source: appointmentId ? 'exam' : 'profile',
+            isHeartbeat,
+          }),
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.status && data?.payload) {
+          const targeted = Boolean(data.payload.isTarget);
+          setIsActiveTarget(targeted);
+          if (showToast && targeted) {
+            toast.success(
+              tr(
+                `تم توجيه استقبال فيديوهات المنظار التلقائي إلى: ${patientName || 'هذا المريض'}`,
+                `Auto-receive endoscopy videos routed to: ${patientName || 'this patient'}`
+              )
+            );
+          }
+        }
+      } catch {
+        // Silent fallback
+      }
+    },
+    [patientId, appointmentId, patientName, canClaimActiveTarget, tr]
+  );
+
+  useEffect(() => {
+    if (!patientId || !canClaimActiveTarget) return;
+
+    const currentWindowId = windowIdRef.current;
+    void claimActiveContext(false, false);
+
+    const onFocus = () => {
+      void claimActiveContext(false, false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void claimActiveContext(false, false);
+      }
+    };
+    const clearNow = () => {
+      try {
+        void fetch(
+          `/api/endoscopy/active-context?windowId=${encodeURIComponent(currentWindowId)}`,
+          { method: 'DELETE', keepalive: true }
+        );
+      } catch {}
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', clearNow);
+
+    const heartbeatTimer = window.setInterval(() => {
+      void claimActiveContext(true, false);
+    }, 25_000);
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', clearNow);
+      window.clearInterval(heartbeatTimer);
+      clearNow();
+    };
+  }, [patientId, canClaimActiveTarget, claimActiveContext]);
 
   // تحديث لحظي عبر Socket.IO عند وصول فيديو جديد أو تغيير حالته أو اتصال جهاز المنظار
   useEffect(() => {
@@ -329,6 +418,33 @@ export function EndoscopyVideosSection({
                   </>
                 )}
               </span>
+              {canClaimActiveTarget && (
+                isActiveTarget ? (
+                  <span
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#E3F5EE] text-[#074C3A] border border-[#0B7B5E]/30"
+                    title={tr(
+                      'أي فيديو جديد يُحفظ على جهاز المنظار سيرتبط تلقائياً بهذا المريض',
+                      'Any new video saved on Endoscopy PC will auto-link to this patient'
+                    )}
+                  >
+                    <Radio className="w-3 h-3 text-[#0B7B5E] animate-pulse" />
+                    <span>{tr('يستقبل المنظار الآن', 'Receiving Scope Videos')}</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void claimActiveContext(false, true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition-colors cursor-pointer"
+                    title={tr(
+                      'اضغط لتوجيه استقبال فيديوهات المنظار التلقائي إلى هذا المريض',
+                      'Click to route incoming endoscopy videos to this patient'
+                    )}
+                  >
+                    <Radio className="w-3 h-3 text-amber-600" />
+                    <span>{tr('توجيه المنظار لهذا المريض', 'Route Scope Here')}</span>
+                  </button>
+                )
+              )}
             </div>
             <p className="text-[11px] text-slate-500 font-medium mt-0.5">
               {tr(
@@ -455,8 +571,8 @@ export function EndoscopyVideosSection({
             </p>
             <p className="text-[11px] text-slate-400">
               {tr(
-                'بمجرد حفظ فيديو على جهاز المنظار والمريض في حالة "جاري الكشف"، سيظهر رابطه هنا تلقائياً باسم المريض والتاريخ.',
-                'Once a video is saved on the Endoscopy PC while the patient is IN_PROGRESS, its link appears here automatically.'
+                'بمجرد حفظ فيديو على جهاز المنظار وهذه الصفحة مفتوحة أمامك، سيظهر رابطه هنا تلقائياً باسم المريض والتاريخ.',
+                'Once a video is saved on the Endoscopy PC while this sheet is open, its link appears here automatically.'
               )}
             </p>
           </div>

@@ -1,12 +1,17 @@
 @echo off
-chcp 65001 >nul
-title إزالة خدمة ربط المنظار - ميدورا
+setlocal
+title Uninstall Medora Endoscopy Agent
 
 net session >nul 2>&1
-if %errorLevel% neq 0 (
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+if errorlevel 1 (
+    echo Requesting Administrator privileges...
+    set "SCRIPT_PATH=%~f0"
+    powershell -NoProfile -Command "Start-Process -FilePath $env:SCRIPT_PATH -Verb RunAs"
     exit /b
 )
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall-autostart.ps1"
-pause
+echo.
+echo Press any key to close this window...
+pause >nul
+endlocal
