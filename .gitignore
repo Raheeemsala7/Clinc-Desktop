@@ -100,3 +100,4 @@ temp/
 .tmp/
 .temp/
 *.tmp
+endoscopy-agent/.agent-state.json
