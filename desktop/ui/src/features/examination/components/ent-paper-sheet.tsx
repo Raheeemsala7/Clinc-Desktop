@@ -87,6 +87,23 @@ const PaperTextarea = React.memo(
       return () => ro.disconnect();
     }, [readOnly, syncHeight]);
 
+    if (readOnly) {
+      return (
+        <div
+          data-exam-value="true"
+          style={{
+            fontSize: `calc(${baseFontSize}px * ${scale})`,
+            lineHeight: 1.5,
+            fontWeight: 700,
+            minHeight: `${rows * Math.round(baseFontSize * 1.55 * scale)}px`,
+          }}
+          className={`w-full border-b border-dotted border-black bg-transparent px-1 font-bold text-black whitespace-pre-wrap break-words ${className}`}
+        >
+          {value || ''}
+        </div>
+      );
+    }
+
     return (
       <textarea
         ref={ref}
@@ -632,7 +649,7 @@ export function EntPaperSheet({
           </div>
           <div className="col-span-6 border-r border-black p-1.5 flex items-baseline gap-1.5">
             <span className="font-bold text-[14px] uppercase tracking-tight shrink-0">Name:</span>
-            <span className="font-black text-[16px] text-black tracking-wide">
+            <span data-exam-value="true" className="font-black text-[16px] text-black tracking-wide">
               {patient?.fullName || '................................................'}
             </span>
           </div>
@@ -651,13 +668,13 @@ export function EntPaperSheet({
         <div className="grid grid-cols-12 gap-2 text-[12px] pt-1">
           <div className="col-span-2 flex items-baseline gap-1">
             <span className="font-bold shrink-0">Age:</span>
-            <span className="w-full border-b border-dotted border-black px-1 font-bold">
+            <span data-exam-value="true" className="w-full border-b border-dotted border-black px-1 font-bold">
               {patient?.age ? `${patient.age} Y` : '......'}
             </span>
           </div>
           <div className="col-span-2 flex items-baseline gap-1">
             <span className="font-bold shrink-0">Sex:</span>
-            <span className="w-full border-b border-dotted border-black px-1 font-bold">
+            <span data-exam-value="true" className="w-full border-b border-dotted border-black px-1 font-bold">
               {patient?.gender === 'MALE' ? 'Male' : patient?.gender === 'FEMALE' ? 'Female' : '......'}
             </span>
           </div>
@@ -712,7 +729,7 @@ export function EntPaperSheet({
           </div>
           <div className="col-span-3 flex items-baseline gap-1">
             <span className="font-bold shrink-0">Tele:</span>
-            <span className="w-full border-b border-dotted border-black px-1 font-mono text-[11px] font-bold">
+            <span data-exam-value="true" className="w-full border-b border-dotted border-black px-1 font-mono text-[11px] font-bold">
               {patient?.phone || '............'}
             </span>
           </div>

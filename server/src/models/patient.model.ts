@@ -62,6 +62,7 @@ PatientSchema.index({ searchName: 1, isArchived: 1 });
 PatientSchema.index({ phone: 1, isArchived: 1 });
 PatientSchema.index({ isArchived: 1, createdAt: -1 });
 PatientSchema.index({ deletedAt: 1, createdAt: -1 });
+PatientSchema.index({ deletedAt: 1, isArchived: 1, createdAt: -1 });
 PatientSchema.index({ deletedAt: 1, searchName: 1 });
 PatientSchema.index({ deletedAt: 1, phone: 1 });
 PatientSchema.index({ deletedAt: 1, fileNumber: 1 });

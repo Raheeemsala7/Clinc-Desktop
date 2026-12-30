@@ -155,12 +155,17 @@ export class PatientsService {
       filter.gender = 'FEMALE';
     } else if (filterType === 'month') {
       const now = new Date();
-      const currentYearMonth = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`;
+      const year = now.getFullYear();
+      const month = (now.getMonth() + 1).toString().padStart(2, '0');
+      const monthStart = `${year}-${month}-01`;
+      const monthEnd = `${year}-${month}-31`;
       const monthAppts = await Appointment.find({
-        clinicDate: { $regex: `^${currentYearMonth}` },
+        clinicDate: { $gte: monthStart, $lte: monthEnd },
         status: { $ne: 'CANCELLED' },
-      }).select('patientId');
-      const patientIds = Array.from(new Set(monthAppts.map((a) => a.patientId)));
+      })
+        .select('patientId')
+        .lean();
+      const patientIds = Array.from(new Set(monthAppts.map((a: any) => String(a.patientId))));
       filter._id = { $in: patientIds };
     }
 

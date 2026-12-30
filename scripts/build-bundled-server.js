@@ -58,8 +58,8 @@ NODE_ENV=production
 MONGODB_URI=mongodb://127.0.0.1:27017/clinic-management
 JWT_ACCESS_SECRET=your-super-secret-jwt-key-change-in-production
 JWT_REFRESH_SECRET=your-super-secret-refresh-key-change-in-production
-JWT_ACCESS_TTL=900
-JWT_REFRESH_TTL=604800
+JWT_ACCESS_TTL=315360000
+JWT_REFRESH_TTL=315360000
 LOCAL_STORAGE_PATH=D:/ClinicData/uploads
 STORAGE_DRIVER=local
 `;

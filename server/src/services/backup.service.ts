@@ -6,6 +6,10 @@ import mongoose from 'mongoose';
 import { StorageService } from './storage.service';
 import { BadRequestError } from '../utils/errors';
 
+const MAX_INLINE_ZIP_UPLOADS_BYTES = 180 * 1024 * 1024; // 180MB RAM safety cap for in-ZIP media
+const MAX_RETAINED_BACKUPS = 30;
+const RESTORE_INSERT_BATCH_SIZE = 1000;
+
 export interface BackupResult {
   success: boolean;
   archivePath: string;
@@ -16,6 +20,8 @@ export interface BackupResult {
   filesCount: number;
   totalSizeBytes: number;
   sha256: string;
+  uploadsArchiveMode?: 'inline' | 'partial_external_recommended';
+  skippedInlineFilesCount?: number;
 }
 
 export class BackupService {
@@ -27,15 +33,80 @@ export class BackupService {
     return baseDir;
   }
 
-  /**
-   * Generates a unified snapshot archive of both MongoDB and uploaded files
-   */
+  private static computeFileSha256(filePath: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const hash = crypto.createHash('sha256');
+      const stream = fs.createReadStream(filePath);
+      stream.on('data', (chunk) => hash.update(chunk));
+      stream.on('error', reject);
+      stream.on('end', () => resolve(hash.digest('hex')));
+    });
+  }
+
+  private static pruneOldBackups(backupsDir: string, keepFilePath: string): void {
+    try {
+      const resolvedKeep = path.resolve(keepFilePath);
+      const entries = fs
+        .readdirSync(backupsDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.startsWith('clinic_backup_') && e.name.endsWith('.zip'))
+        .map((e) => {
+          const fullPath = path.join(backupsDir, e.name);
+          const stat = fs.statSync(fullPath);
+          return { fullPath: path.resolve(fullPath), mtimeMs: stat.mtimeMs };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+      if (entries.length <= MAX_RETAINED_BACKUPS) return;
+
+      for (const oldEntry of entries.slice(MAX_RETAINED_BACKUPS)) {
+        if (oldEntry.fullPath === resolvedKeep) continue;
+        try {
+          fs.unlinkSync(oldEntry.fullPath);
+          console.log(`🧹 [BACKUP] Pruned old backup snapshot: ${path.basename(oldEntry.fullPath)}`);
+        } catch {}
+      }
+    } catch (err) {
+      console.warn('⚠️ [BACKUP] Failed pruning old backups:', err);
+    }
+  }
+
+  private static mirrorDirectoryIncremental(srcDir: string, destDir: string): number {
+    if (!fs.existsSync(srcDir)) return 0;
+    if (!fs.existsSync(destDir)) {
+      fs.mkdirSync(destDir, { recursive: true });
+    }
+    let copied = 0;
+    const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const srcPath = path.join(srcDir, entry.name);
+      const destPath = path.join(destDir, entry.name);
+      if (entry.isDirectory()) {
+        copied += this.mirrorDirectoryIncremental(srcPath, destPath);
+      } else if (entry.isFile()) {
+        let shouldCopy = true;
+        if (fs.existsSync(destPath)) {
+          try {
+            const srcStat = fs.statSync(srcPath);
+            const destStat = fs.statSync(destPath);
+            if (srcStat.size === destStat.size && Math.abs(srcStat.mtimeMs - destStat.mtimeMs) < 2000) {
+              shouldCopy = false;
+            }
+          } catch {}
+        }
+        if (shouldCopy) {
+          fs.copyFileSync(srcPath, destPath);
+          copied++;
+        }
+      }
+    }
+    return copied;
+  }
+
   static async createBackup(customDestination?: string): Promise<BackupResult> {
     const backupId = crypto.randomUUID();
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const zip = new AdmZip();
 
-    // 1. Dump MongoDB Collections
     const collections = await mongoose.connection.db!.collections();
     let totalRecords = 0;
     const dbManifest: Record<string, number> = {};
@@ -44,18 +115,29 @@ export class BackupService {
       const colName = col.collectionName;
       if (colName.startsWith('system.')) continue;
 
-      const docs = await col.find({}).toArray();
-      totalRecords += docs.length;
-      dbManifest[colName] = docs.length;
+      const cursor = col.find({}).batchSize(500);
+      const jsonChunks: Buffer[] = [Buffer.from('[', 'utf-8')];
+      let colCount = 0;
 
-      const jsonString = JSON.stringify(docs, null, 2);
-      zip.addFile(`database/${colName}.json`, Buffer.from(jsonString, 'utf-8'));
+      for await (const doc of cursor) {
+        if (colCount > 0) {
+          jsonChunks.push(Buffer.from(',', 'utf-8'));
+        }
+        jsonChunks.push(Buffer.from(JSON.stringify(doc), 'utf-8'));
+        colCount++;
+      }
+      jsonChunks.push(Buffer.from(']', 'utf-8'));
+
+      totalRecords += colCount;
+      dbManifest[colName] = colCount;
+      zip.addFile(`database/${colName}.json`, Buffer.concat(jsonChunks));
     }
 
-    // 2. Add Uploaded Files from D:/ClinicData/uploads
     const uploadBaseDir = StorageService.getBaseUploadDir();
     let totalFiles = 0;
     let totalFilesBytes = 0;
+    let skippedInlineFilesCount = 0;
+    let skippedInlineBytes = 0;
 
     const addFilesRecursively = (currentDir: string, zipPrefix: string) => {
       if (!fs.existsSync(currentDir)) return;
@@ -66,20 +148,34 @@ export class BackupService {
         if (entry.isDirectory()) {
           addFilesRecursively(fullPath, `${zipPrefix}/${entry.name}`);
         } else if (entry.isFile()) {
-          const content = fs.readFileSync(fullPath);
-          totalFiles++;
-          totalFilesBytes += content.length;
-          zip.addFile(`${zipPrefix}/${entry.name}`, content);
+          let fileSize = 0;
+          try {
+            fileSize = fs.statSync(fullPath).size;
+          } catch {
+            continue;
+          }
+
+          if (totalFilesBytes + fileSize <= MAX_INLINE_ZIP_UPLOADS_BYTES) {
+            const content = fs.readFileSync(fullPath);
+            totalFiles++;
+            totalFilesBytes += content.length;
+            zip.addFile(`${zipPrefix}/${entry.name}`, content);
+          } else {
+            skippedInlineFilesCount++;
+            skippedInlineBytes += fileSize;
+          }
         }
       }
     };
 
     addFilesRecursively(uploadBaseDir, 'uploads');
 
-    // 3. Manifest metadata
+    const uploadsArchiveMode =
+      skippedInlineFilesCount > 0 ? 'partial_external_recommended' : 'inline';
+
     const manifest = {
       system: 'Clinic Management System Desktop',
-      version: '1.0.0',
+      version: '1.1.0',
       backupId,
       createdAt: new Date().toISOString(),
       database: {
@@ -90,34 +186,48 @@ export class BackupService {
       uploads: {
         filesCount: totalFiles,
         totalSizeBytes: totalFilesBytes,
+        archiveMode: uploadsArchiveMode,
+        skippedInlineFilesCount,
+        skippedInlineBytes,
       },
     };
 
     zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8'));
 
-    // 4. Write Archive to Disk
     const backupsDir = this.getBackupsDir();
     const archiveFileName = `clinic_backup_${timestamp}.zip`;
     const targetArchivePath = path.join(backupsDir, archiveFileName);
 
     zip.writeZip(targetArchivePath);
 
-    // Compute archive hash
-    const archiveBuffer = fs.readFileSync(targetArchivePath);
-    const sha256 = crypto.createHash('sha256').update(archiveBuffer).digest('hex');
+    const archiveSizeBytes = fs.statSync(targetArchivePath).size;
+    const sha256 = await this.computeFileSha256(targetArchivePath);
 
-    // 5. If custom destination specified (e.g. USB flash drive), copy there too
     if (customDestination && fs.existsSync(customDestination)) {
       try {
         const copyPath = path.join(customDestination, archiveFileName);
         fs.copyFileSync(targetArchivePath, copyPath);
         console.log(`💾 [BACKUP] Mirrored snapshot to external drive: ${copyPath}`);
+
+        if (skippedInlineFilesCount > 0) {
+          const mirroredCount = this.mirrorDirectoryIncremental(
+            uploadBaseDir,
+            path.join(customDestination, 'uploads'),
+          );
+          console.log(`📁 [BACKUP] Incrementally mirrored ${mirroredCount} media files to external drive.`);
+        }
       } catch (err) {
         console.warn('⚠️ [BACKUP] Failed copying to external drive:', err);
       }
     }
 
-    console.log(`✅ [BACKUP] Snapshot successfully created: ${targetArchivePath} (${totalRecords} records, ${totalFiles} files)`);
+    this.pruneOldBackups(backupsDir, targetArchivePath);
+
+    console.log(
+      `✅ [BACKUP] Snapshot created: ${targetArchivePath} (${totalRecords} records, ${totalFiles} inline files${
+        skippedInlineFilesCount > 0 ? `, ${skippedInlineFilesCount} large media kept on disk` : ''
+      })`,
+    );
 
     return {
       success: true,
@@ -127,14 +237,13 @@ export class BackupService {
       collectionsCount: Object.keys(dbManifest).length,
       recordsCount: totalRecords,
       filesCount: totalFiles,
-      totalSizeBytes: archiveBuffer.length,
+      totalSizeBytes: archiveSizeBytes,
       sha256,
+      uploadsArchiveMode,
+      skippedInlineFilesCount,
     };
   }
 
-  /**
-   * Restores a previously exported backup archive
-   */
   static async restoreBackup(archivePath: string): Promise<{ success: boolean; message: string }> {
     if (!fs.existsSync(archivePath)) {
       throw new BadRequestError('ملف النسخة الاحتياطية غير موجود');
@@ -149,7 +258,6 @@ export class BackupService {
     const manifest = JSON.parse(zip.readAsText(manifestEntry));
     console.log(`🔄 [RESTORE] Restoring backup ${manifest.backupId} created at ${manifest.createdAt}...`);
 
-    // 1. Restore Collections into MongoDB
     const zipEntries = zip.getEntries();
     for (const entry of zipEntries) {
       if (entry.entryName.startsWith('database/') && entry.name.endsWith('.json')) {
@@ -158,15 +266,16 @@ export class BackupService {
 
         const col = mongoose.connection.db!.collection(colName);
         if (Array.isArray(docs) && docs.length > 0) {
-          // Clean existing collection and insert restored documents
           await col.deleteMany({});
-          await col.insertMany(docs);
+          for (let i = 0; i < docs.length; i += RESTORE_INSERT_BATCH_SIZE) {
+            const batch = docs.slice(i, i + RESTORE_INSERT_BATCH_SIZE);
+            await col.insertMany(batch, { ordered: false });
+          }
           console.log(`📦 [RESTORE] Restored ${docs.length} documents into ${colName}`);
         }
       }
     }
 
-    // 2. Restore Uploaded Files
     const uploadBaseDir = StorageService.getBaseUploadDir();
     for (const entry of zipEntries) {
       if (entry.entryName.startsWith('uploads/') && !entry.isDirectory) {
@@ -187,4 +296,3 @@ export class BackupService {
     };
   }
 }
-
