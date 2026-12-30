@@ -5,9 +5,6 @@ node_modules/
 
 # ─── Environment & Secrets ────────────────────────────────────────────────────
 # Never commit real secrets. Allow example templates.
-.env
-.env.*
-.env.local
 .env.development.local
 .env.test.local
 .env.production.local
@@ -86,7 +83,6 @@ ehthumbs.db
 desktop.ini
 
 # ─── IDE & Editor Configurations ──────────────────────────────────────────────
-.vscode/
 .idea/
 *.sublime-project
 *.sublime-workspace
@@ -100,3 +96,5 @@ temp/
 .tmp/
 .temp/
 *.tmp
+endoscopy-agent/.agent-state.json
+config.bat

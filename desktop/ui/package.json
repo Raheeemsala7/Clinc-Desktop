@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node init && next dev",
+    "build": "node init && next build",
     "postbuild": "node -e \"const fs = require('fs'); const copy = (src, dest) => { if (fs.existsSync(src)) fs.cpSync(src, dest, {recursive: true, force: true}); }; copy('public', '.next/standalone/public'); copy('.next/static', '.next/standalone/.next/static'); copy('public', '.next/standalone/desktop/ui/public'); copy('.next/static', '.next/standalone/desktop/ui/.next/static');\"",
-    "start": "next start",
+    "start": "node init && next start",
     "lint": "eslint"
   },
   "dependencies": {
