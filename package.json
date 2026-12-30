@@ -13,7 +13,7 @@
     "server:seed": "cd server && pnpm run seed",
     "next:dev": "cd desktop/ui && pnpm dev",
     "next:build": "cd desktop/ui && pnpm build",
-    "build:all": "node init && pnpm run server:build && pnpm run next:build && pnpm run desktop:build",
+    "build:all": "pnpm run server:build && pnpm run next:build && pnpm run desktop:build",
     "desktop:dist": "cd desktop && pnpm run dist"
   }
 }
