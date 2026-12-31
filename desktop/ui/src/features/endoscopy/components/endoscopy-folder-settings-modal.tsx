@@ -347,8 +347,8 @@ export function EndoscopyFolderSettingsModal({
               <Video className="w-3.5 h-3.5 text-[#0B7B5E]" />
               <span>
                 {tr(
-                  `فيديوهات داخل هذا المجلد: ${browseData.videoCount}`,
-                  `Videos in folder: ${browseData.videoCount}`
+                  `فيديوهات داخل هذا المجلد: ${browseData.videoCount}${browseData.videoCountPartial ? '+' : ''}`,
+                  `Videos in folder: ${browseData.videoCount}${browseData.videoCountPartial ? '+' : ''}`
                 )}
               </span>
             </div>
@@ -382,7 +382,7 @@ export function EndoscopyFolderSettingsModal({
                 <span>{tr('إعادة الفحص', 'Retry')}</span>
               </button>
             </div>
-          ) : !browseData || browseData.directories.length === 0 ? (
+          ) : !browseData || (browseData.directories.length === 0 && (!browseData.files || browseData.files.length === 0)) ? (
             <div className="py-10 text-center space-y-2">
               <FolderOpen className="w-8 h-8 text-slate-300 mx-auto" />
               <p className="text-xs font-bold text-slate-500">
@@ -393,40 +393,71 @@ export function EndoscopyFolderSettingsModal({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {browseData.directories.map((folder) => {
-                const isCurrentWatch =
-                  browseData.watchFolder &&
-                  folder.path.toLowerCase() === browseData.watchFolder.toLowerCase();
-                return (
-                  <button
-                    key={folder.path}
-                    type="button"
-                    onClick={() => void loadPath(folder.path)}
-                    className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border text-start transition-all cursor-pointer ${
-                      isCurrentWatch
-                        ? 'bg-[#E3F5EE] border-[#0B7B5E] text-[#074C3A]'
-                        : 'bg-white border-slate-200 hover:border-[#0B7B5E] hover:bg-[#F4FBF8] text-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {browseData.isRootDrives ? (
-                        <HardDrive className="w-4 h-4 text-[#0B7B5E] shrink-0" />
-                      ) : (
-                        <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+            <div className="space-y-4">
+              {browseData.directories.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {browseData.directories.map((folder) => {
+                    const isCurrentWatch =
+                      browseData.watchFolder &&
+                      folder.path.toLowerCase() === browseData.watchFolder.toLowerCase();
+                    return (
+                      <button
+                        key={folder.path}
+                        type="button"
+                        onClick={() => void loadPath(folder.path)}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border text-start transition-all cursor-pointer ${
+                          isCurrentWatch
+                            ? 'bg-[#E3F5EE] border-[#0B7B5E] text-[#074C3A]'
+                            : 'bg-white border-slate-200 hover:border-[#0B7B5E] hover:bg-[#F4FBF8] text-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {browseData.isRootDrives ? (
+                            <HardDrive className="w-4 h-4 text-[#0B7B5E] shrink-0" />
+                          ) : (
+                            <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+                          )}
+                          <span dir="ltr" className="text-xs font-bold truncate">
+                            {folder.name}
+                          </span>
+                        </div>
+                        {isCurrentWatch && (
+                          <span className="text-[10px] font-black text-[#0B7B5E] shrink-0">
+                            {tr('الحالي ✓', 'Current ✓')}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {browseData.files && browseData.files.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="text-[11px] font-black text-[#074C3A] flex items-center gap-1.5">
+                    <Video className="w-3.5 h-3.5 text-[#0B7B5E]" />
+                    <span>
+                      {tr(
+                        `ملفات الفيديو داخل هذا المجلد (${browseData.files.length}):`,
+                        `Video files in this folder (${browseData.files.length}):`
                       )}
-                      <span dir="ltr" className="text-xs font-bold truncate">
-                        {folder.name}
-                      </span>
-                    </div>
-                    {isCurrentWatch && (
-                      <span className="text-[10px] font-black text-[#0B7B5E] shrink-0">
-                        {tr('الحالي ✓', 'Current ✓')}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {browseData.files.map((file) => (
+                      <div
+                        key={file.name}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700"
+                      >
+                        <Video className="w-3.5 h-3.5 text-[#0B7B5E] shrink-0" />
+                        <span dir="ltr" className="font-mono font-bold truncate flex-1">
+                          {file.name}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

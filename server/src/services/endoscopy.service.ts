@@ -548,7 +548,9 @@ export class EndoscopyService {
       agentUrl,
       secret,
       'GET',
-      `/browse${qs}`
+      `/browse${qs}`,
+      undefined,
+      10000
     );
     if (statusCode >= 400 || !data?.status) {
       throw new BadRequestError(data?.message || 'تعذر تصفح مجلدات جهاز المنظار');
@@ -627,7 +629,9 @@ export class EndoscopyService {
       agentUrl,
       secret,
       'GET',
-      `/files${qs}`
+      `/files${qs}`,
+      undefined,
+      15000
     );
 
     if (statusCode >= 400 || !data?.status || !data?.payload) {
@@ -766,7 +770,7 @@ export class EndoscopyService {
           path: `${targetUrl.pathname}${targetUrl.search}`,
           method: 'GET',
           headers,
-          timeout: 8000,
+          timeout: 120000,
         },
         (proxyRes) => {
           const statusCode = proxyRes.statusCode || 502;

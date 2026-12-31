@@ -52,7 +52,10 @@ export interface EndoscopyBrowseResult {
   isRootDrives: boolean;
   watchFolder: string;
   directories: Array<{ name: string; path: string }>;
+  files?: Array<{ name: string; size?: number; recordedAt?: string }>;
   videoCount: number;
+  videoCountPartial?: boolean;
+  directVideoCount?: number;
 }
 
 export function formatVideoSize(bytes?: number): string {

@@ -43,7 +43,7 @@ try {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
 } catch {}
 
-$runningAgents = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+$runningAgents = Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'ffmpeg.exe'" -ErrorAction SilentlyContinue |
     Where-Object {
         ($_.CommandLine -like "*agent.js*") -or
         ($_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir*")
@@ -55,9 +55,9 @@ foreach ($proc in $runningAgents) {
     } catch {}
 }
 
-# Wait briefly until Windows releases the mapped node.exe image
+# Wait briefly until Windows releases mapped node.exe / ffmpeg.exe handles
 for ($waitIdx = 0; $waitIdx -lt 10; $waitIdx++) {
-    $stillRunning = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    $stillRunning = Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'ffmpeg.exe'" -ErrorAction SilentlyContinue |
         Where-Object {
             ($_.CommandLine -like "*agent.js*") -or
             ($_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir*")
@@ -117,6 +117,38 @@ if (-not (Test-Path $TargetNode)) {
     exit 1
 }
 
+# Copy bundled portable ffmpeg.exe for instant MPEG-2 / AVI / WMV browser streaming
+$TargetFfmpeg = Join-Path $InstallDir "ffmpeg.exe"
+$SourceFfmpeg = Join-Path $SourceDir "ffmpeg.exe"
+$HasFfmpeg = $false
+if (Test-Path $SourceFfmpeg) {
+    $sameFfmpegSize = $false
+    if (Test-Path $TargetFfmpeg) {
+        try {
+            $sameFfmpegSize = ((Get-Item $SourceFfmpeg).Length -eq (Get-Item $TargetFfmpeg).Length)
+        } catch {}
+    }
+    if ($sameFfmpegSize) {
+        $HasFfmpeg = $true
+    } else {
+        for ($try = 1; $try -le 5; $try++) {
+            try {
+                Copy-Item -Path $SourceFfmpeg -Destination $TargetFfmpeg -Force
+                $HasFfmpeg = $true
+                break
+            } catch {
+                if ($try -eq 5) {
+                    Write-Host "[WARN] Could not copy ffmpeg.exe: $_" -ForegroundColor Yellow
+                } else {
+                    Start-Sleep -Milliseconds 600
+                }
+            }
+        }
+    }
+} elseif (Test-Path $TargetFfmpeg) {
+    $HasFfmpeg = $true
+}
+
 # Preserve previously selected watchFolder when upgrading an existing install
 $ConfigPath = Join-Path $InstallDir "config.json"
 if ((Test-Path $ConfigPath) -and ($WatchFolder -eq "D:\EndoscopyVideos")) {
@@ -148,7 +180,11 @@ try {
 } catch {
     Write-Host "[WARN] Could not apply full ACL hardening: $_" -ForegroundColor Yellow
 }
-Write-Host "[1/4] Copied node.exe and agent files to hidden folder: $InstallDir" -ForegroundColor Green
+if ($HasFfmpeg) {
+    Write-Host "[1/4] Copied node.exe, ffmpeg.exe, and agent files to hidden folder: $InstallDir" -ForegroundColor Green
+} else {
+    Write-Host "[1/4] Copied node.exe and agent files to hidden folder: $InstallDir (ffmpeg.exe not bundled)" -ForegroundColor Yellow
+}
 
 # 3. Open Windows Firewall inbound TCP port 8000
 try {
@@ -201,6 +237,7 @@ try {
         Write-Host "      - Endoscopy Agent URL : $($health.agentUrl)" -ForegroundColor Cyan
         Write-Host "      - Doctor Medora URL   : $($health.medoraServerUrl) (Connected: $($health.medoraConnected))" -ForegroundColor Cyan
         Write-Host "      - Watched Folder      : $($health.watchFolder)" -ForegroundColor Cyan
+        Write-Host "      - MPEG-2/AVI Playback : $($health.ffmpegAvailable)" -ForegroundColor Cyan
     }
 } catch {
     Write-Host "[INFO] Service registered and starting in the background (check http://127.0.0.1:$AgentPort/health)." -ForegroundColor Yellow

@@ -289,8 +289,8 @@ export function EndoscopyAgentBrowserModal({
               <Video className="w-8 h-8 text-slate-300 mx-auto" />
               <p className="text-xs font-bold text-slate-500">
                 {tr(
-                  'لا توجد ملفات فيديو (.mp4) داخل المجلد المحدد حالياً.',
-                  'No video files (.mp4) found in the selected folder.'
+                  'لا توجد ملفات فيديو (MP4 / MPEG / AVI) داخل المجلد المحدد حالياً.',
+                  'No video files (MP4 / MPEG / AVI) found in the selected folder.'
                 )}
               </p>
               <button

@@ -101,3 +101,4 @@ temp/
 .temp/
 *.tmp
 endoscopy-agent/.agent-state.json
+endoscopy-agent/.transcode-cache/

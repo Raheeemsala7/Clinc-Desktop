@@ -28,10 +28,12 @@ export function EndoscopyVideoPlayerModal({
 }: EndoscopyVideoPlayerModalProps) {
   const { isAr, dir, tr } = useAppLocale();
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [isPreparing, setIsPreparing] = useState(true);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     setStreamError(null);
+    setIsPreparing(true);
     setReloadNonce(0);
   }, [video?.id]);
 
@@ -170,6 +172,7 @@ export function EndoscopyVideoPlayerModal({
                 type="button"
                 onClick={() => {
                   setStreamError(null);
+                  setIsPreparing(true);
                   setReloadNonce((n) => n + 1);
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B7B5E] hover:bg-[#09634C] text-white text-xs font-black transition-all cursor-pointer"
@@ -179,16 +182,32 @@ export function EndoscopyVideoPlayerModal({
               </button>
             </div>
           ) : (
-            <video
-              key={`${video.id}-${reloadNonce}`}
-              src={streamUrl}
-              controls
-              autoPlay
-              playsInline
-              preload="metadata"
-              onError={handleVideoError}
-              className="w-full h-full max-h-[75vh] object-contain bg-black"
-            />
+            <>
+              {isPreparing && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-black/70 pointer-events-none">
+                  <RefreshCw className="w-6 h-6 text-emerald-400 animate-spin" />
+                  <p className="text-xs font-bold text-slate-200">
+                    {tr('جاري تجهيز وتشغيل الفيديو من جهاز المنظار...', 'Preparing video stream from Endoscopy PC...')}
+                  </p>
+                </div>
+              )}
+              <video
+                key={`${video.id}-${reloadNonce}`}
+                src={streamUrl}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                onLoadedData={() => setIsPreparing(false)}
+                onCanPlay={() => setIsPreparing(false)}
+                onPlaying={() => setIsPreparing(false)}
+                onError={() => {
+                  setIsPreparing(false);
+                  void handleVideoError();
+                }}
+                className="w-full h-full max-h-[75vh] object-contain bg-black"
+              />
+            </>
           )}
         </div>
       </div>

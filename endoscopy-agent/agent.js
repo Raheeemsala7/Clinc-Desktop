@@ -16,12 +16,243 @@ const http = require('http');
 const https = require('https');
 const os = require('os');
 const crypto = require('crypto');
+const { spawn, spawnSync } = require('child_process');
 
 const AGENT_DIR = __dirname;
 const CONFIG_PATH = path.join(AGENT_DIR, 'config.json');
 const STATE_PATH = path.join(AGENT_DIR, '.agent-state.json');
+const TRANSCODE_CACHE_DIR = path.join(AGENT_DIR, '.transcode-cache');
+const MAX_TRANSCODE_CACHE_BYTES = 250 * 1024 * 1024; // 250 MB rolling LRU cache on Endoscopy PC (0 bytes on Doctor laptop)
 
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm', '.mov']);
+const VIDEO_EXTENSIONS = new Set([
+  '.mp4',
+  '.m4v',
+  '.webm',
+  '.mov',
+  '.mpg',
+  '.mpeg',
+  '.m2p',
+  '.mpe',
+  '.m2v',
+  '.mp2',
+  '.vob',
+  '.avi',
+  '.wmv',
+  '.asf',
+  '.mkv',
+  '.ts',
+  '.mts',
+  '.m2ts',
+  '.mod',
+  '.tod',
+  '.3gp',
+  '.flv',
+  '.ogv',
+  '.divx',
+]);
+
+// Formats that Electron/Chromium <video> decodes natively with zero transcoding
+const NATIVE_BROWSER_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm']);
+
+const SKIP_DIR_NAMES = new Set([
+  'system volume information',
+  '$recycle.bin',
+  'windows',
+  'program files',
+  'program files (x86)',
+  'programdata',
+  'node_modules',
+  '.git',
+  '.transcode-cache',
+]);
+
+function detectFfmpegBinary() {
+  const candidates = [
+    path.join(AGENT_DIR, 'ffmpeg.exe'),
+    path.join(AGENT_DIR, 'bin', 'ffmpeg.exe'),
+  ];
+  for (const cand of candidates) {
+    if (fs.existsSync(cand)) return cand;
+  }
+  try {
+    const res = spawnSync('ffmpeg', ['-version'], {
+      stdio: 'ignore',
+      timeout: 2000,
+      windowsHide: true,
+    });
+    if (res.status === 0) return 'ffmpeg';
+  } catch {}
+  return null;
+}
+
+const FFMPEG_PATH = detectFfmpegBinary();
+const inFlightTranscodes = new Map();
+
+function cleanupStaleTranscodeTemps() {
+  try {
+    if (!fs.existsSync(TRANSCODE_CACHE_DIR)) return;
+    for (const name of fs.readdirSync(TRANSCODE_CACHE_DIR)) {
+      if (name.includes('.tmp.')) {
+        try {
+          fs.unlinkSync(path.join(TRANSCODE_CACHE_DIR, name));
+        } catch {}
+      }
+    }
+  } catch {}
+}
+
+function pruneTranscodeCache() {
+  try {
+    if (!fs.existsSync(TRANSCODE_CACHE_DIR)) return;
+    const entries = [];
+    let totalBytes = 0;
+    for (const name of fs.readdirSync(TRANSCODE_CACHE_DIR)) {
+      if (!name.endsWith('.mp4') || name.includes('.tmp.')) continue;
+      const full = path.join(TRANSCODE_CACHE_DIR, name);
+      try {
+        const st = fs.statSync(full);
+        if (!st.isFile()) continue;
+        totalBytes += st.size;
+        entries.push({ full, size: st.size, mtimeMs: st.mtimeMs });
+      } catch {}
+    }
+    if (totalBytes <= MAX_TRANSCODE_CACHE_BYTES) return;
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    for (const item of entries) {
+      if (totalBytes <= Math.floor(MAX_TRANSCODE_CACHE_BYTES * 0.75)) break;
+      try {
+        fs.unlinkSync(item.full);
+        totalBytes -= item.size;
+      } catch {}
+    }
+  } catch {}
+}
+
+function runFfmpegToMp4(inputPath, outputTmpPath, includeAudio) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-i',
+      inputPath,
+      '-map',
+      '0:v:0',
+    ];
+    if (includeAudio) {
+      args.push('-map', '0:a:0?');
+    } else {
+      args.push('-an');
+    }
+    args.push(
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-crf',
+      '24',
+      '-pix_fmt',
+      'yuv420p',
+      '-vf',
+      'scale=trunc(iw/2)*2:trunc(ih/2)*2'
+    );
+    if (includeAudio) {
+      args.push('-c:a', 'aac', '-b:a', '128k');
+    }
+    args.push('-movflags', '+faststart', outputTmpPath);
+
+    const proc = spawn(FFMPEG_PATH, args, {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
+
+    let stderrText = '';
+    proc.stderr.on('data', (chunk) => {
+      if (stderrText.length < 4096) stderrText += chunk.toString('utf8');
+    });
+    proc.on('error', (err) => reject(err));
+    proc.on('close', (code) => {
+      if (code === 0 && fs.existsSync(outputTmpPath) && fs.statSync(outputTmpPath).size > 0) {
+        resolve();
+      } else {
+        try {
+          if (fs.existsSync(outputTmpPath)) fs.unlinkSync(outputTmpPath);
+        } catch {}
+        reject(new Error(`ffmpeg exited with code ${code}: ${stderrText.trim().slice(0, 300)}`));
+      }
+    });
+  });
+}
+
+async function ensureBrowserPlayablePath(fullPath, stat) {
+  const ext = path.extname(fullPath).toLowerCase();
+  if (NATIVE_BROWSER_EXTENSIONS.has(ext) || !FFMPEG_PATH) {
+    return { streamPath: fullPath, mimeType: getMimeType(fullPath), transcoded: false };
+  }
+
+  const cacheKey = crypto
+    .createHash('sha1')
+    .update(`${fullPath}|${stat.size}|${Math.floor(stat.mtimeMs)}`)
+    .digest('hex');
+
+  if (!fs.existsSync(TRANSCODE_CACHE_DIR)) {
+    fs.mkdirSync(TRANSCODE_CACHE_DIR, { recursive: true });
+  }
+
+  const cachedMp4 = path.join(TRANSCODE_CACHE_DIR, `${cacheKey}.mp4`);
+  try {
+    if (fs.existsSync(cachedMp4) && fs.statSync(cachedMp4).size > 0) {
+      const now = new Date();
+      fs.utimesSync(cachedMp4, now, now);
+      return { streamPath: cachedMp4, mimeType: 'video/mp4', transcoded: true };
+    }
+  } catch {}
+
+  let job = inFlightTranscodes.get(cacheKey);
+  if (!job) {
+    job = (async () => {
+      const tmpOut = path.join(
+        TRANSCODE_CACHE_DIR,
+        `${cacheKey}.tmp.${process.pid}.${Date.now()}.mp4`
+      );
+      const t0 = Date.now();
+      console.log(`🎬 [TRANSCODE] Converting ${path.basename(fullPath)} (${ext}) -> H.264 MP4...`);
+      try {
+        await runFfmpegToMp4(fullPath, tmpOut, true);
+      } catch (firstErr) {
+        console.warn(
+          `⚠️ [TRANSCODE] Audio pass failed for ${path.basename(fullPath)}, retrying video-only: ${firstErr.message}`
+        );
+        await runFfmpegToMp4(fullPath, tmpOut, false);
+      }
+      try {
+        fs.renameSync(tmpOut, cachedMp4);
+      } catch {
+        // Another concurrent finish or rename fallback
+        if (!fs.existsSync(cachedMp4)) {
+          fs.copyFileSync(tmpOut, cachedMp4);
+        }
+        try {
+          if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+        } catch {}
+      }
+      const elapsedMs = Date.now() - t0;
+      console.log(`✅ [TRANSCODE] Ready in ${elapsedMs}ms: ${path.basename(fullPath)}`);
+      setImmediate(pruneTranscodeCache);
+      return cachedMp4;
+    })();
+    inFlightTranscodes.set(cacheKey, job);
+    job.finally(() => {
+      inFlightTranscodes.delete(cacheKey);
+    });
+  }
+
+  const readyPath = await job;
+  return { streamPath: readyPath, mimeType: 'video/mp4', transcoded: true };
+}
+
+cleanupStaleTranscodeTemps();
 
 // Global resilience guards so transient network/FS errors never kill the background SYSTEM service
 process.on('uncaughtException', (err) => {
@@ -73,8 +304,8 @@ function loadConfig() {
     agentPort: Number(cli.port || fileCfg.agentPort || 8000),
     secretKey: String(cli.secret || fileCfg.secretKey || 'medora-endoscopy-local-2026'),
     scanExisting: Boolean(cli['scan-existing'] || fileCfg.scanExisting || false),
-    stabilityWaitMs: Number(fileCfg.stabilityWaitMs || 2000),
-    pollIntervalMs: Number(fileCfg.pollIntervalMs || 15000),
+    stabilityWaitMs: Number(fileCfg.stabilityWaitMs || 800),
+    pollIntervalMs: Number(fileCfg.pollIntervalMs || 3500),
     heartbeatIntervalMs: Number(fileCfg.heartbeatIntervalMs || 30000),
   };
 }
@@ -285,8 +516,18 @@ function loadAgentState() {
 
 const agentState = loadAgentState();
 const pendingStability = new Map();
+const knownFilesAtStartup = new Set();
 let activeFsWatcher = null;
 let pollTimer = null;
+let fastScanTimer = null;
+
+function getEffectiveFileTimeMs(stat) {
+  return Math.max(
+    Number(stat?.mtimeMs) || 0,
+    Number(stat?.birthtimeMs) || 0,
+    Number(stat?.ctimeMs) || 0
+  );
+}
 
 function folderKey() {
   return config.watchFolder.toLowerCase();
@@ -317,26 +558,30 @@ function saveAgentState() {
   } catch {}
 }
 
-function isFileAlreadyHandled(relPath, mtimeMs) {
+function isFileAlreadyHandled(relPath, effectiveTimeMs) {
   const key = stateKeyFor(relPath);
   if (agentState.reportedFiles.has(key) || agentState.reportedFiles.has(relPath)) {
     return true;
   }
+  if (knownFilesAtStartup.has(key)) {
+    return true;
+  }
   const wm = Number(agentState.watermarks[folderKey()] || 0);
-  // Any file older than or equal to the established folder watermark (with 5s safety margin) was already indexed
-  if (wm > 0 && mtimeMs > 0 && mtimeMs <= wm - 5000) {
+  // Only skip by watermark if BOTH mtime AND creation/ctime are older than the folder watermark
+  if (wm > 0 && effectiveTimeMs > 0 && effectiveTimeMs <= wm - 5000) {
     return true;
   }
   return false;
 }
 
-function markFileHandled(relPath, mtimeMs) {
+function markFileHandled(relPath, effectiveTimeMs) {
   const key = stateKeyFor(relPath);
   agentState.reportedFiles.add(key);
+  knownFilesAtStartup.add(key);
   const fk = folderKey();
   const prevWm = Number(agentState.watermarks[fk] || 0);
-  if (mtimeMs > prevWm) {
-    agentState.watermarks[fk] = mtimeMs;
+  if (effectiveTimeMs > prevWm) {
+    agentState.watermarks[fk] = effectiveTimeMs;
   }
   saveAgentState();
 }
@@ -350,6 +595,12 @@ function getMimeType(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.webm') return 'video/webm';
   if (ext === '.mov') return 'video/quicktime';
+  if (ext === '.avi') return 'video/x-msvideo';
+  if (ext === '.wmv') return 'video/x-ms-wmv';
+  if (ext === '.mkv') return 'video/x-matroska';
+  if (ext === '.mpg' || ext === '.mpeg') return 'video/mpeg';
+  if (ext === '.3gp') return 'video/3gpp';
+  if (ext === '.ogv') return 'video/ogg';
   return 'video/mp4';
 }
 
@@ -456,6 +707,13 @@ async function sendHeartbeat() {
   return false;
 }
 
+function shouldSkipDirectory(name) {
+  if (!name) return true;
+  const lower = name.toLowerCase();
+  if (lower.startsWith('$') || lower.startsWith('.')) return true;
+  return SKIP_DIR_NAMES.has(lower);
+}
+
 function walkFolderUnlimited(dir, results = [], depth = 0) {
   if (!fs.existsSync(dir) || depth > 8) return results;
   let entries = [];
@@ -466,9 +724,9 @@ function walkFolderUnlimited(dir, results = [], depth = 0) {
   }
 
   for (const entry of entries) {
-    if (entry.name.startsWith('$') || entry.name === 'System Volume Information') continue;
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (shouldSkipDirectory(entry.name)) continue;
       walkFolderUnlimited(fullPath, results, depth + 1);
     } else if (entry.isFile() && isSupportedVideo(fullPath)) {
       results.push(fullPath);
@@ -477,12 +735,39 @@ function walkFolderUnlimited(dir, results = [], depth = 0) {
   return results;
 }
 
+function countVideosWithBudget(dir, state, depth = 0) {
+  if (Date.now() > state.deadlineMs) {
+    state.partial = true;
+    return;
+  }
+  if (depth > 6) return;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (Date.now() > state.deadlineMs) {
+      state.partial = true;
+      return;
+    }
+    if (entry.isDirectory()) {
+      if (shouldSkipDirectory(entry.name)) continue;
+      countVideosWithBudget(path.join(dir, entry.name), state, depth + 1);
+    } else if (entry.isFile() && isSupportedVideo(entry.name)) {
+      state.count += 1;
+    }
+  }
+}
+
 function getIndexedVideos(forceRefresh = false) {
   const now = Date.now();
   if (
     !forceRefresh &&
     cachedIndex.folder === config.watchFolder &&
-    now - cachedIndex.builtAt < 12000
+    now - cachedIndex.builtAt < 3000
   ) {
     return cachedIndex.items;
   }
@@ -495,6 +780,7 @@ function getIndexedVideos(forceRefresh = false) {
       if (!stat.isFile() || stat.size <= 0) continue;
       const relPath = toRelativePosix(fullPath);
       const fileName = path.basename(fullPath);
+      const effectiveTimeMs = getEffectiveFileTimeMs(stat);
       items.push({
         fullPath,
         relativePath: relPath,
@@ -505,11 +791,12 @@ function getIndexedVideos(forceRefresh = false) {
         fileSize: stat.size,
         recordedAt: stat.mtime.toISOString(),
         mtimeMs: stat.mtimeMs,
+        effectiveTimeMs,
       });
     } catch {}
   }
 
-  items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  items.sort((a, b) => b.effectiveTimeMs - a.effectiveTimeMs);
   cachedIndex = {
     folder: config.watchFolder,
     builtAt: now,
@@ -541,20 +828,26 @@ function clearPendingTrackers() {
   pendingStability.clear();
 }
 
-function scheduleFileCheck(fullPath) {
+function scheduleFileCheck(fullPath, bypassWatermark = false) {
   if (!isSupportedVideo(fullPath)) return;
   const relPath = toRelativePosix(fullPath);
   if (!relPath || relPath.startsWith('..')) return;
   const key = stateKeyFor(relPath);
   if (pendingStability.has(key)) return;
 
+  let initialSize = -1;
   try {
     const st = fs.statSync(fullPath);
-    if (isFileAlreadyHandled(relPath, st.mtimeMs)) return;
+    const effTime = getEffectiveFileTimeMs(st);
+    if (!bypassWatermark && isFileAlreadyHandled(relPath, effTime)) return;
+    if (bypassWatermark && (agentState.reportedFiles.has(key) || knownFilesAtStartup.has(key))) return;
+    if (st.isFile() && st.size > 0 && canOpenReadable(fullPath)) {
+      initialSize = st.size;
+    }
   } catch {}
 
   console.log(`👀 [WATCH] Detected candidate video: ${relPath}`);
-  const tracker = { lastSize: -1, stableChecks: 0, attempts: 0, timer: null };
+  const tracker = { lastSize: initialSize, stableChecks: 0, attempts: 0, timer: null };
   pendingStability.set(key, tracker);
 
   tracker.timer = setInterval(async () => {
@@ -565,7 +858,7 @@ function scheduleFileCheck(fullPath) {
     }
 
     active.attempts += 1;
-    if (active.attempts > 180) {
+    if (active.attempts > 300) {
       clearInterval(active.timer);
       pendingStability.delete(key);
       console.warn(`⚠️ [WATCH] Gave up waiting for stability on: ${relPath}`);
@@ -592,9 +885,10 @@ function scheduleFileCheck(fullPath) {
     } else {
       active.lastSize = stat.size;
       active.stableChecks = 0;
+      active.attempts = 0; // Still actively recording/copying -> never give up mid-recording
     }
 
-    if (active.stableChecks >= 2) {
+    if (active.stableChecks >= 3) {
       clearInterval(active.timer);
       pendingStability.delete(key);
       invalidateFileCache();
@@ -607,11 +901,12 @@ function scheduleFileCheck(fullPath) {
         `📤 [NOTIFY] Sending video link to Medora: ${relPath} (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`
       );
 
+      const effTime = getEffectiveFileTimeMs(stat);
       let res = await postJsonToMedora('/api/v1/endoscopy/agent/incoming', {
         relativePath: relPath,
         fileName: path.basename(fullPath),
         fileSize: stat.size,
-        recordedAt: stat.mtime.toISOString(),
+        recordedAt: new Date(effTime || Date.now()).toISOString(),
         agentUrl: getAgentUrl(),
         watchFolder: config.watchFolder,
       });
@@ -623,7 +918,7 @@ function scheduleFileCheck(fullPath) {
             relativePath: relPath,
             fileName: path.basename(fullPath),
             fileSize: stat.size,
-            recordedAt: stat.mtime.toISOString(),
+            recordedAt: new Date(effTime || Date.now()).toISOString(),
             agentUrl: getAgentUrl(),
             watchFolder: config.watchFolder,
           });
@@ -631,7 +926,7 @@ function scheduleFileCheck(fullPath) {
       }
 
       if (res.ok) {
-        markFileHandled(relPath, stat.mtimeMs);
+        markFileHandled(relPath, effTime);
         console.log(`✅ [LINKED] Registered in Medora: ${relPath}`);
       } else {
         console.warn(
@@ -639,7 +934,30 @@ function scheduleFileCheck(fullPath) {
         );
       }
     }
-  }, Math.max(800, Math.floor(config.stabilityWaitMs / 2)));
+  }, Math.max(350, Math.floor(config.stabilityWaitMs / 2)));
+}
+
+function scanForNewVideosNow() {
+  // Lightweight path-only walk: avoids calling statSync on thousands of already-known videos
+  const allPaths = walkFolderUnlimited(config.watchFolder, [], 0);
+  let foundNew = false;
+  for (const fullPath of allPaths) {
+    const relPath = toRelativePosix(fullPath);
+    if (!relPath || relPath.startsWith('..')) continue;
+    const key = stateKeyFor(relPath);
+    if (agentState.reportedFiles.has(key) || knownFilesAtStartup.has(key)) continue;
+    foundNew = true;
+    scheduleFileCheck(fullPath, true);
+  }
+  if (foundNew) invalidateFileCache();
+}
+
+function triggerFastScan() {
+  if (fastScanTimer) clearTimeout(fastScanTimer);
+  fastScanTimer = setTimeout(() => {
+    fastScanTimer = null;
+    scanForNewVideosNow();
+  }, 250);
 }
 
 function startWatcher(isSwitch = false) {
@@ -653,7 +971,12 @@ function startWatcher(isSwitch = false) {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  if (fastScanTimer) {
+    clearTimeout(fastScanTimer);
+    fastScanTimer = null;
+  }
   clearPendingTrackers();
+  knownFilesAtStartup.clear();
   invalidateFileCache();
 
   if (!fs.existsSync(config.watchFolder)) {
@@ -661,13 +984,17 @@ function startWatcher(isSwitch = false) {
     console.log(`📁 [WATCH] Created watch folder: ${config.watchFolder}`);
   }
 
-  // Establish high watermark for this folder on first run or folder switch so old videos never spam notifications
+  // Snapshot all existing videos on startup/folder-switch so old videos never spam,
+  // while ANY newly recorded OR copy-pasted video (even with an old Modified date!) is caught immediately!
   const existing = getIndexedVideos(true);
   if (!config.scanExisting || isSwitch) {
     const fk = folderKey();
-    const maxMtime = existing.reduce((max, it) => (it.mtimeMs > max ? it.mtimeMs : max), 0);
+    const maxTime = existing.reduce((max, it) => (it.effectiveTimeMs > max ? it.effectiveTimeMs : max), 0);
+    for (const it of existing) {
+      knownFilesAtStartup.add(stateKeyFor(it.relativePath));
+    }
     if (!agentState.watermarks[fk] || isSwitch) {
-      agentState.watermarks[fk] = Math.max(maxMtime, Date.now());
+      agentState.watermarks[fk] = Math.max(maxTime, Date.now());
       for (const it of existing.slice(0, 50)) {
         agentState.reportedFiles.add(stateKeyFor(it.relativePath));
       }
@@ -678,17 +1005,23 @@ function startWatcher(isSwitch = false) {
     }
   } else {
     for (const it of existing) {
-      scheduleFileCheck(it.fullPath);
+      scheduleFileCheck(it.fullPath, true);
     }
   }
 
   try {
     activeFsWatcher = fs.watch(config.watchFolder, { recursive: true }, (_eventType, filename) => {
       invalidateFileCache();
-      if (!filename) return;
+      if (!filename) {
+        triggerFastScan();
+        return;
+      }
       const fullPath = path.join(config.watchFolder, filename.toString());
       if (isSupportedVideo(fullPath)) {
-        scheduleFileCheck(fullPath);
+        scheduleFileCheck(fullPath, true);
+      } else {
+        // Subfolder created/modified or temporary capture file renamed -> fast-scan in 250ms!
+        triggerFastScan();
       }
     });
     activeFsWatcher.on('error', (err) => {
@@ -699,17 +1032,9 @@ function startWatcher(isSwitch = false) {
     console.warn(`⚠️ [WATCH] fs.watch fallback to polling only: ${err.message}`);
   }
 
-  // Calm 15s safety poll (catches missed OS events & retries after network blips with minimal disk overhead)
+  // Fast 2.5s safety poll (catches newly created nested folders, network retries, and copy-paste events)
   pollTimer = setInterval(() => {
-    const items = getIndexedVideos(true);
-    const wm = Number(agentState.watermarks[folderKey()] || 0);
-    // Items are sorted newest-first, so we stop scanning as soon as mtime drops below watermark!
-    for (const it of items) {
-      if (wm > 0 && it.mtimeMs <= wm - 5000) break;
-      if (!isFileAlreadyHandled(it.relativePath, it.mtimeMs)) {
-        scheduleFileCheck(it.fullPath);
-      }
-    }
+    scanForNewVideosNow();
   }, config.pollIntervalMs);
 }
 
@@ -758,19 +1083,56 @@ function browseDirectory(targetPath) {
   }
 
   const directories = [];
+  const files = [];
   let videoCount = 0;
 
   for (const entry of entries) {
-    if (entry.name.startsWith('$') || entry.name === 'System Volume Information') continue;
-    const full = path.join(resolved, entry.name);
     if (entry.isDirectory()) {
-      directories.push({ name: entry.name, path: full });
-    } else if (entry.isFile() && isSupportedVideo(full)) {
+      if (shouldSkipDirectory(entry.name)) continue;
+      directories.push({ name: entry.name, path: path.join(resolved, entry.name) });
+    } else if (entry.isFile() && isSupportedVideo(entry.name)) {
+      const full = path.join(resolved, entry.name);
       videoCount += 1;
+      try {
+        const st = fs.statSync(full);
+        files.push({
+          name: entry.name,
+          size: st.size,
+          recordedAt: st.mtime.toISOString(),
+          _sortTime: getEffectiveFileTimeMs(st),
+        });
+      } catch {
+        files.push({ name: entry.name, size: 0, _sortTime: 0 });
+      }
+    }
+  }
+
+  // Count nested videos with a strict 180ms time budget (instant 0ms if browsing the active watchFolder)
+  let nestedVideoCount = videoCount;
+  let videoCountPartial = false;
+  if (directories.length > 0) {
+    if (
+      cachedIndex.folder &&
+      resolved.toLowerCase() === cachedIndex.folder.toLowerCase() &&
+      cachedIndex.builtAt > 0
+    ) {
+      nestedVideoCount = cachedIndex.items.length;
+    } else {
+      const state = { count: videoCount, partial: false, deadlineMs: Date.now() + 180 };
+      for (const dirItem of directories) {
+        if (Date.now() > state.deadlineMs) {
+          state.partial = true;
+          break;
+        }
+        countVideosWithBudget(dirItem.path, state, 1);
+      }
+      nestedVideoCount = state.count;
+      videoCountPartial = state.partial;
     }
   }
 
   directories.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  files.sort((a, b) => (b._sortTime || 0) - (a._sortTime || 0));
 
   const parsedRoot = path.parse(resolved).root;
   const parentPath =
@@ -784,12 +1146,15 @@ function browseDirectory(targetPath) {
     isRootDrives: false,
     watchFolder: config.watchFolder,
     directories,
-    videoCount,
+    files: files.slice(0, 60).map(({ _sortTime, ...rest }) => rest),
+    videoCount: nestedVideoCount,
+    videoCountPartial,
+    directVideoCount: videoCount,
   };
 }
 
-function listVideosInWatchFolder(query = '', limit = 150) {
-  const indexed = getIndexedVideos(false);
+function listVideosInWatchFolder(query = '', limit = 150, forceRefresh = false) {
+  const indexed = getIndexedVideos(forceRefresh);
   const q = String(query || '').trim().toLowerCase();
   const matched = q
     ? indexed.filter((it) => it.fileNameLower.includes(q) || it.relPathLower.includes(q))
@@ -882,6 +1247,7 @@ function startStreamingServer() {
         medoraServerUrl: config.medoraServerUrl || 'auto',
         medoraConnected,
         autoDiscovery: config.autoDiscovery,
+        ffmpegAvailable: Boolean(FFMPEG_PATH),
         uptimeSeconds: Math.floor(process.uptime()),
       });
       return;
@@ -964,8 +1330,9 @@ function startStreamingServer() {
     if (parsedUrl.pathname === '/files' && req.method === 'GET') {
       try {
         const q = parsedUrl.searchParams.get('q') || '';
+        const forceRefresh = parsedUrl.searchParams.get('refresh') === '1';
         const limit = Math.min(300, Math.max(10, Number(parsedUrl.searchParams.get('limit')) || 150));
-        const { totalAvailable, files } = listVideosInWatchFolder(q, limit);
+        const { totalAvailable, files } = listVideosInWatchFolder(q, limit, forceRefresh);
         sendJson(res, 200, {
           status: true,
           payload: {
@@ -988,10 +1355,10 @@ function startStreamingServer() {
         return;
       }
 
-      let stat;
+      let origStat;
       try {
-        stat = fs.statSync(fullPath);
-        if (!stat.isFile()) {
+        origStat = fs.statSync(fullPath);
+        if (!origStat.isFile()) {
           sendJson(res, 404, { status: false, message: 'Not a file' });
           return;
         }
@@ -1000,8 +1367,30 @@ function startStreamingServer() {
         return;
       }
 
+      let streamPath = fullPath;
+      let mimeType = getMimeType(fullPath);
+      try {
+        const playable = await ensureBrowserPlayablePath(fullPath, origStat);
+        streamPath = playable.streamPath;
+        mimeType = playable.mimeType;
+      } catch (transcodeErr) {
+        console.error(`❌ [TRANSCODE] Failed for ${relFile}:`, transcodeErr?.message || transcodeErr);
+        sendJson(res, 500, {
+          status: false,
+          message: 'تعذر تجهيز صيغة الفيديو للعرض داخل المتصفح',
+        });
+        return;
+      }
+
+      let stat;
+      try {
+        stat = fs.statSync(streamPath);
+      } catch {
+        sendJson(res, 404, { status: false, message: 'Unable to read playable stream' });
+        return;
+      }
+
       const totalSize = stat.size;
-      const mimeType = getMimeType(fullPath);
       const rangeHeader = req.headers.range;
 
       if (rangeHeader) {
@@ -1030,7 +1419,7 @@ function startStreamingServer() {
           'Cache-Control': 'no-store',
         });
 
-        const stream = fs.createReadStream(fullPath, { start, end });
+        const stream = fs.createReadStream(streamPath, { start, end });
         stream.on('error', () => {
           if (!res.writableEnded) res.end();
         });
@@ -1043,7 +1432,7 @@ function startStreamingServer() {
           'Content-Type': mimeType,
           'Cache-Control': 'no-store',
         });
-        const stream = fs.createReadStream(fullPath);
+        const stream = fs.createReadStream(streamPath);
         stream.on('error', () => {
           if (!res.writableEnded) res.end();
         });
@@ -1064,6 +1453,7 @@ function startStreamingServer() {
     console.log('🎥 Medora Endoscopy Agent Running (Longevity Hardened)');
     console.log(`   • Watch Folder : ${config.watchFolder}`);
     console.log(`   • Stream Server: ${getAgentUrl()}`);
+    console.log(`   • FFmpeg Codec : ${FFMPEG_PATH ? 'ENABLED (' + FFMPEG_PATH + ')' : 'NOT FOUND (native MP4/WebM only)'}`);
     console.log(`   • Medora Server: ${config.medoraServerUrl || 'AUTO-DISCOVERY (LAN Port ' + config.medoraServerPort + ')'}`);
     console.log('===============================================================');
     void sendHeartbeat();
