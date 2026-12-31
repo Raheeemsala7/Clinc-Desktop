@@ -37,15 +37,34 @@ Write-Host "=================================================================" -
 Write-Host "  Medora Endoscopy Agent - Hidden SYSTEM Service Installer" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
-# 1. Stop any existing instance before updating
+# 1. Stop any existing instance before updating and wait for file handles to release
 try {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
 } catch {}
 
-Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like "*agent.js*" } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+$runningAgents = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object {
+        ($_.CommandLine -like "*agent.js*") -or
+        ($_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir*")
+    }
+foreach ($proc in $runningAgents) {
+    try {
+        Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+        & taskkill /F /PID $proc.ProcessId 2>$null | Out-Null
+    } catch {}
+}
+
+# Wait briefly until Windows releases the mapped node.exe image
+for ($waitIdx = 0; $waitIdx -lt 10; $waitIdx++) {
+    $stillRunning = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            ($_.CommandLine -like "*agent.js*") -or
+            ($_.ExecutablePath -and $_.ExecutablePath -like "$InstallDir*")
+        }
+    if (-not $stillRunning) { break }
+    Start-Sleep -Milliseconds 400
+}
 
 # 2. Prepare hidden ProgramData directory and copy core files
 if (-not (Test-Path $InstallDir)) {
@@ -63,9 +82,27 @@ $SourceNodeCandidates = @(
 $CopiedNode = $false
 foreach ($cand in $SourceNodeCandidates) {
     if (Test-Path $cand) {
-        Copy-Item -Path $cand -Destination $TargetNode -Force
-        $CopiedNode = $true
-        break
+        $sameSize = $false
+        if (Test-Path $TargetNode) {
+            try {
+                $sameSize = ((Get-Item $cand).Length -eq (Get-Item $TargetNode).Length)
+            } catch {}
+        }
+        if ($sameSize) {
+            $CopiedNode = $true
+            break
+        }
+        for ($try = 1; $try -le 5; $try++) {
+            try {
+                Copy-Item -Path $cand -Destination $TargetNode -Force
+                $CopiedNode = $true
+                break
+            } catch {
+                if ($try -eq 5) { throw }
+                Start-Sleep -Milliseconds 600
+            }
+        }
+        if ($CopiedNode) { break }
     }
 }
 if (-not $CopiedNode -and -not (Test-Path $TargetNode)) {

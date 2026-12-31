@@ -369,10 +369,17 @@ export class AppointmentsService {
         deletedAt: null,
         isActive: true,
       }).select('id name role');
-      allDoctors = doctorsFromDb.map((d) => ({
-        id: d.id,
-        name: d.name.startsWith('د.') || d.name.startsWith('Dr.') ? d.name : `د. ${d.name}`,
-      }));
+      allDoctors = doctorsFromDb.map((d) => {
+        const rawName = (d.name || '').trim();
+        return {
+          id: d.id,
+          name: rawName
+            ? rawName.startsWith('د.') || rawName.startsWith('Dr.')
+              ? rawName
+              : `د. ${rawName}`
+            : 'د. إسلام عبدالله',
+        };
+      });
 
       if (doctorId && doctorId !== 'ALL' && doctorId.trim() !== '') {
         currentDoctor = allDoctors.find((d) => d.id === doctorId) || null;

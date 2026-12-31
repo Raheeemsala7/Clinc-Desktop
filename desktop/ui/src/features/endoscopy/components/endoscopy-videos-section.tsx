@@ -190,7 +190,7 @@ export function EndoscopyVideosSection({
       void claimActiveContext(false, false);
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && document.hasFocus()) {
         void claimActiveContext(false, false);
       }
     };

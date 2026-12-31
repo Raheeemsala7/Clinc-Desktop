@@ -692,6 +692,7 @@ export class ProcessSupervisor {
         NEXTAUTH_SECRET: '204a49bce159670a0bba3850cac547dc8d8dfb04ef7402b6cbb5eac7986c5545',
         NEXTAUTH_URL: `http://127.0.0.1:${uiPort}`,
         NEXTAUTH_SESSION_MAX_AGE: '315360000',
+        NEXT_AUTH_SESSION_COOKIE_NAME: 'next-auth.session-token',
         NODE_ENV: !app.isPackaged ? 'development' : 'production',
       },
       stdio: 'pipe',
